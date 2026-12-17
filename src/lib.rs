@@ -15,6 +15,7 @@ pub mod sources;
 #[cfg(test)]
 pub(crate) mod testutil;
 pub mod watch;
+pub mod youtube;
 
 use axum::extract::{Request, State};
 use axum::http::{HeaderValue, StatusCode, header};

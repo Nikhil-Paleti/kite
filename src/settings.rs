@@ -137,6 +137,36 @@ pub const ALL: &[Setting] = &[
         about: "How many of the day's papers kite takes from Hugging Face.",
     },
     Setting {
+        key: "youtube.api_key",
+        kind: Kind::Secret,
+        default: r#""""#,
+        about: "A YouTube Data API key, for youtube_search sources. Channel feeds (rss) don't need one.",
+    },
+    Setting {
+        key: "youtube.api_url",
+        kind: Kind::Url,
+        default: r#""https://www.googleapis.com/youtube/v3""#,
+        about: "The YouTube Data API kite searches.",
+    },
+    Setting {
+        key: "youtube.daily_calls",
+        kind: Kind::Int { min: 0, max: 10000 },
+        default: "100",
+        about: "The most YouTube searches kite makes in a day (UTC). Each costs 100 of the key's daily quota units.",
+    },
+    Setting {
+        key: "youtube.results_per_search",
+        kind: Kind::Int { min: 1, max: 50 },
+        default: "10",
+        about: "How many videos each YouTube search takes.",
+    },
+    Setting {
+        key: "youtube.search_days",
+        kind: Kind::Int { min: 1, max: 365 },
+        default: "7",
+        about: "How far back a YouTube search looks, in days.",
+    },
+    Setting {
         key: "items.text_chars",
         kind: Kind::Int {
             min: 0,

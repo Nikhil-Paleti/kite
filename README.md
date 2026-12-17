@@ -68,6 +68,7 @@ Kinds of source:
 | `hf_papers` | none | Hugging Face daily papers (`hf.papers_per_day` of them); a paper also on arXiv is stored once. |
 | `hn_front` | none | The Hacker News front page (`hn.results_per_search` stories). |
 | `hn_search` | none | Hacker News stories from the last `hn.search_days` that mention each active interest's watch terms; tied to an interest, only that one's. |
+| `youtube_search` | none | YouTube videos from the last `youtube.search_days` for each watch term, one search per term, never more than `youtube.daily_calls` a day (UTC). Needs `youtube.api_key`. |
 
 What a source finds is stored once by its canonical address (tracking
 parameters dropped, arXiv and Hugging Face papers by their arXiv id,

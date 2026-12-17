@@ -58,6 +58,11 @@ pub const KINDS: &[Kind] = &[
         about: "Returns config.items, or fails with config.fail.",
         config: &[],
     },
+    Kind {
+        kind: "youtube_search",
+        about: "YouTube videos that mention each active interest's watch terms, one search per term, up to youtube.daily_calls a day. Needs youtube.api_key.",
+        config: &[],
+    },
 ];
 
 fn kind(name: &str) -> Option<&'static Kind> {
@@ -106,6 +111,7 @@ async fn fetch(state: &AppState, s: &Source, timeout: Duration) -> anyhow::Resul
         "hf_papers" => crate::hf::daily(state, timeout).await,
         "hn_front" => crate::hn::front(state, timeout).await,
         "hn_search" => crate::hn::search(state, s.interest_id.as_deref(), timeout).await,
+        "youtube_search" => crate::youtube::search(state, s.interest_id.as_deref(), timeout).await,
         #[cfg(test)]
         "test" => test_fetch(&s.config),
         other => bail!("kite can't read {other} sources"),
@@ -375,7 +381,10 @@ pub fn routes() -> Router<AppState> {
 }
 
 async fn show(State(state): State<AppState>) -> ApiResult<Json<Value>> {
-    let sources = state.db.call(|c| Ok(list(c)?)).await?;
+    let (sources, youtube_calls) = state
+        .db
+        .call(|c| Ok((list(c)?, crate::youtube::calls_today(c)?)))
+        .await?;
     let kinds: Vec<Value> = KINDS
         .iter()
         .map(|k| {
@@ -387,7 +396,11 @@ async fn show(State(state): State<AppState>) -> ApiResult<Json<Value>> {
             json!({ "kind": k.kind, "about": k.about, "config": config })
         })
         .collect();
-    Ok(Json(json!({ "sources": sources, "kinds": kinds })))
+    Ok(Json(json!({
+        "sources": sources,
+        "kinds": kinds,
+        "youtube_calls_today": youtube_calls,
+    })))
 }
 
 #[derive(Deserialize)]
