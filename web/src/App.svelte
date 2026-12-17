@@ -6,6 +6,7 @@
   import BrowsePage from './components/BrowsePage.svelte';
   import FeedPage from './components/FeedPage.svelte';
   import IdeasPage from './components/IdeasPage.svelte';
+  import InterestsPage from './components/InterestsPage.svelte';
   import SettingsPage from './components/SettingsPage.svelte';
   import SourcesPage from './components/SourcesPage.svelte';
   import KiteMark from './components/KiteMark.svelte';
@@ -60,6 +61,8 @@
     </div>
   {:else if router.route.page === 'ideas'}
     <IdeasPage {counts} />
+  {:else if router.route.page === 'interests'}
+    <InterestsPage {counts} />
   {:else if router.route.page === 'sources'}
     <SourcesPage {counts} />
   {:else if router.route.page === 'settings'}

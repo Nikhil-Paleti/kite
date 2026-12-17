@@ -79,6 +79,8 @@ pub struct Counts {
 
 /// Replaces kite's copy with `interests`. One that slate no longer lists
 /// is marked gone, not deleted, and comes back if slate lists it again.
+/// Interests added in kite are left alone, and so is each one's switch: a
+/// new interest starts switched on when slate has it active.
 pub fn store(c: &mut Connection, interests: &[Interest], now: i64) -> anyhow::Result<Counts> {
     let tx = c.transaction()?;
     let mut counts = Counts::default();
@@ -117,11 +119,13 @@ pub fn store(c: &mut Connection, interests: &[Interest], now: i64) -> anyhow::Re
             Some(_) => {}
         }
         tx.execute(
-            "INSERT INTO interests (id, name, why, notes, state, spaces, position, gone, synced_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 0, ?8)
+            "INSERT INTO interests
+                 (id, name, why, notes, state, spaces, position, gone, synced_at, origin, enabled)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 0, ?8, 'slate', ?5 = 'active')
              ON CONFLICT (id) DO UPDATE SET name = excluded.name, why = excluded.why,
                  notes = excluded.notes, state = excluded.state, spaces = excluded.spaces,
-                 position = excluded.position, gone = 0, synced_at = excluded.synced_at",
+                 position = excluded.position, gone = 0, synced_at = excluded.synced_at
+             WHERE origin = 'slate'",
             params![
                 i.id, i.name, i.why, i.notes, i.state, spaces, i.position, now
             ],
@@ -130,7 +134,7 @@ pub fn store(c: &mut Connection, interests: &[Interest], now: i64) -> anyhow::Re
     let ids = serde_json::to_string(&interests.iter().map(|i| &i.id).collect::<Vec<_>>())?;
     counts.gone = tx.execute(
         "UPDATE interests SET gone = 1
-         WHERE gone = 0 AND id NOT IN (SELECT value FROM json_each(?1))",
+         WHERE gone = 0 AND origin = 'slate' AND id NOT IN (SELECT value FROM json_each(?1))",
         [ids],
     )?;
     tx.commit()?;
@@ -224,17 +228,21 @@ pub fn spawn(state: AppState) -> tokio::task::JoinHandle<()> {
     })
 }
 
-/// kite's copy, gone ones left out, in slate's order: active first.
+/// Every interest kite knows, gone ones left out: slate's in slate's order,
+/// active first, then the ones added in kite by name. `on` says whether
+/// kite fetches, scores and makes ideas for it.
 pub fn list(c: &Connection) -> rusqlite::Result<Vec<Value>> {
     c.prepare(
         "SELECT id, name, why, notes, state, spaces, synced_at,
                 (SELECT json_group_array(term) FROM
                     (SELECT term FROM watch_terms w WHERE w.interest_id = interests.id
-                     ORDER BY position))
+                     ORDER BY position)),
+                origin, enabled
          FROM interests
          WHERE gone = 0
-         ORDER BY CASE state WHEN 'active' THEN 0 WHEN 'someday' THEN 1 ELSE 2 END,
-                  position, name",
+         ORDER BY origin = 'kite',
+                  CASE state WHEN 'active' THEN 0 WHEN 'someday' THEN 1 ELSE 2 END,
+                  position, name COLLATE NOCASE",
     )?
     .query_map([], |r| {
         let spaces: String = r.get(5)?;
@@ -248,6 +256,8 @@ pub fn list(c: &Connection) -> rusqlite::Result<Vec<Value>> {
             "synced_at": r.get::<_, i64>(6)?,
             "watch_terms": serde_json::from_str::<Value>(&r.get::<_, String>(7)?)
                 .unwrap_or(json!([])),
+            "from": r.get::<_, String>(8)?,
+            "on": r.get::<_, bool>(9)?,
         }))
     })?
     .collect()
@@ -271,7 +281,10 @@ fn last_sync(c: &Connection) -> rusqlite::Result<Value> {
 
 pub fn routes() -> Router<AppState> {
     Router::new()
-        .route("/api/interests", get(show))
+        .route(
+            "/api/interests",
+            get(show).post(crate::interests::add_route),
+        )
         .route("/api/interests/sync", post(sync_now))
 }
 
@@ -321,6 +334,8 @@ mod tests {
             .unwrap();
         c.execute_batch(include_str!("../migrations/003_watch_terms.sql"))
             .unwrap();
+        c.execute_batch(include_str!("../migrations/009_interest_toggles.sql"))
+            .unwrap();
         c
     }
 
@@ -368,6 +383,49 @@ mod tests {
             }
         );
         assert_eq!(list(&c).unwrap().len(), 2);
+    }
+
+    #[test]
+    fn a_sync_keeps_switches_and_kite_interests() {
+        let mut c = conn();
+        let a = interest("a", "Rust", "active");
+        let b = interest("b", "Cooking", "someday");
+        store(&mut c, &[a.clone(), b.clone()], 1).unwrap();
+        let on = |c: &Connection| -> Vec<(String, bool, String)> {
+            list(c)
+                .unwrap()
+                .iter()
+                .map(|i| {
+                    (
+                        i["name"].as_str().unwrap().to_owned(),
+                        i["on"].as_bool().unwrap(),
+                        i["from"].as_str().unwrap().to_owned(),
+                    )
+                })
+                .collect()
+        };
+        let row = |n: &str, o: bool, f: &str| (n.to_owned(), o, f.to_owned());
+        assert_eq!(
+            on(&c),
+            [row("Rust", true, "slate"), row("Cooking", false, "slate")],
+            "active starts on, someday off"
+        );
+        c.execute_batch(
+            "UPDATE interests SET enabled = 0 WHERE id = 'a';
+             UPDATE interests SET enabled = 1 WHERE id = 'b';
+             INSERT INTO interests (id, name, state, synced_at, origin) VALUES ('kite-1', 'Bread', 'active', 0, 'kite');",
+        )
+        .unwrap();
+        let counts = store(&mut c, &[a, b], 2).unwrap();
+        assert_eq!(counts.gone, 0, "a sync never removes kite's own");
+        assert_eq!(
+            on(&c),
+            [
+                row("Rust", false, "slate"),
+                row("Cooking", true, "slate"),
+                row("Bread", true, "kite")
+            ]
+        );
     }
 
     #[test]

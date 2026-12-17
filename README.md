@@ -63,6 +63,14 @@ token for it (read-only is enough) (made on tessera's admin site). kite reads
 `GET /api/interests` shows it and how the last sync went, and
 `POST /api/interests/sync` syncs now. kite never changes your interests.
 
+Each interest has a switch, kept in kite: kite fetches, scores and makes
+ideas only for the ones switched on. A slate interest starts on when it's
+active there, and a sync never changes the switch. You can also add
+interests in kite alone, on the Interests page; slate never sees them.
+`POST /api/interests` adds one, `PATCH /api/interests/{id}` switches one
+(`{"on": false}`) or renames one added in kite, and `DELETE` removes one
+added in kite.
+
 Each interest can have watch terms, the words kite looks for in new items
 (like `tokio` or `speculative decoding`). They live in kite, not slate:
 `PUT /api/interests/{id}/watch-terms` with `{"terms": [...]}` replaces an

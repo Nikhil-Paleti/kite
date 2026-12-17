@@ -114,7 +114,20 @@ export interface ScoringStatus {
   last_run: JobRun | null;
 }
 
+/** An interest as kite keeps it: from slate, or added in kite. */
+export interface Interest {
+  id: string;
+  name: string;
+  why: string;
+  /** slate's state: active, someday or archived. */
+  state: string;
+  watch_terms: string[];
+  from: 'slate' | 'kite';
+  /** Whether kite fetches, scores and makes ideas for it. */
+  on: boolean;
+}
+
 export interface InterestsStatus {
-  interests: { id: string; name: string; state: string; watch_terms: string[] }[];
+  interests: Interest[];
   sync: JobRun | null;
 }

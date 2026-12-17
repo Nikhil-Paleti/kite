@@ -10,6 +10,7 @@ pub mod hf;
 pub mod hn;
 pub mod ideas;
 pub mod ideas_job;
+pub mod interests;
 pub mod items;
 pub mod llm;
 pub mod mcp;
@@ -103,6 +104,7 @@ pub(crate) fn build(state: AppState, auth: auth::Auth, extra: Router<AppState>) 
         .merge(settings::routes())
         .merge(slate::routes())
         .merge(watch::routes())
+        .merge(interests::routes())
         .merge(sources::routes())
         .merge(mcp::routes())
         .merge(ideas::routes())

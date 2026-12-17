@@ -18,6 +18,7 @@
     { label: 'Hacker News', icon: 'flame', route: { page: 'feed', view: 'hn' } },
     { label: 'Research', icon: 'note', route: { page: 'feed', view: 'research' } },
     { label: 'YouTube', icon: 'camera', route: { page: 'feed', view: 'youtube' } },
+    { label: 'Manage interests', icon: 'target', route: { page: 'interests' } },
     { label: 'Manage sources', icon: 'layers', route: { page: 'sources' } },
     { label: 'Settings', icon: 'settings', route: { page: 'settings' } },
   ];
@@ -58,7 +59,7 @@
       {#snippet icon()}<Icon name="target" />{/snippet}
     </NavItem>
   {:else}
-    <li class="none">Interests come from slate once kite has synced.</li>
+    <li class="none">No interests switched on yet.</li>
   {/each}
 </NavSection>
 

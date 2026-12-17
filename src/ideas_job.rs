@@ -98,7 +98,7 @@ pub async fn ideas_once(state: &AppState) -> anyhow::Result<Option<usize>> {
             return anyhow::Ok(0);
         }
         let interests = state.db.call(|c| Ok(crate::slate::list(c)?)).await?;
-        for interest in interests.into_iter().filter(|i| i["state"] == "active") {
+        for interest in interests.into_iter().filter(|i| i["on"] == true) {
             let id = interest["id"].as_str().unwrap_or_default().to_owned();
             let id2 = id.clone();
             let since = now_ms() - days * DAY_MS;

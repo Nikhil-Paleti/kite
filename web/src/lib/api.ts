@@ -8,6 +8,7 @@ import type {
   Counts,
   Idea,
   IdeaState,
+  Interest,
   InterestsStatus,
   Item,
   JobRun,
@@ -150,6 +151,21 @@ export class Api {
 
   interests(): Promise<InterestsStatus> {
     return this.json('/api/interests');
+  }
+
+  /** Adds an interest in kite, switched on. */
+  addInterest(body: { name: string; why: string }): Promise<Interest> {
+    return this.json('/api/interests', { method: 'POST', body });
+  }
+
+  /** Switches an interest on or off; for one added in kite, also its name or why. */
+  changeInterest(id: string, body: { on?: boolean; name?: string; why?: string }): Promise<Interest> {
+    return this.json(`/api/interests/${encodeURIComponent(id)}`, { method: 'PATCH', body });
+  }
+
+  /** Removes an interest added in kite. */
+  async removeInterest(id: string): Promise<void> {
+    await this.json(`/api/interests/${encodeURIComponent(id)}`, { method: 'DELETE' });
   }
 
   /** Reads interests from slate now. */

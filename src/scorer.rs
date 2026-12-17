@@ -145,7 +145,7 @@ pub async fn score_once(state: &AppState) -> anyhow::Result<Option<usize>> {
             .call(|c| Ok(crate::slate::list(c)?))
             .await?
             .into_iter()
-            .filter(|i| i["state"] == "active");
+            .filter(|i| i["on"] == true);
         for interest in interests {
             let id = interest["id"].as_str().unwrap_or_default().to_owned();
             loop {

@@ -45,7 +45,7 @@ pub const TOOLS: &[Tool] = &[
     Tool {
         name: "list_interests",
         title: "List interests",
-        description: "Lists the owner's active interests: id, name, why it matters, notes, \
+        description: "Lists the interests the owner switched on: id, name, why it matters, notes, \
         watch terms (the words kite files items under it by), how many items wait to be \
         scored, and feedback: titles the owner gave a thumbs up or down under it. Call this \
         first.",
@@ -369,7 +369,7 @@ async fn list_interests(state: &AppState) -> ToolResult {
             let per_side = crate::settings::int(c, "scoring.feedback_examples")?;
             let interests: Vec<Value> = crate::slate::list(c)?
                 .into_iter()
-                .filter(|i| i["state"] == "active")
+                .filter(|i| i["on"] == true)
                 .map(|mut i| {
                     let id = i["id"].as_str().unwrap_or_default().to_owned();
                     let waiting: i64 = c.query_row(
@@ -384,6 +384,7 @@ async fn list_interests(state: &AppState) -> ToolResult {
                         o.remove("synced_at");
                         o.remove("spaces");
                         o.remove("state");
+                        o.remove("on");
                     }
                     Ok(i)
                 })
@@ -542,10 +543,10 @@ mod tests {
         let app = TestApp::new().await;
         app.state_db(|c| {
             c.execute_batch(
-                "INSERT INTO interests (id, name, why, state, synced_at) VALUES
-                    ('rust', 'Rust', 'I write Rust daily', 'active', 0),
-                    ('gpu', 'GPU kernels', '', 'active', 0),
-                    ('chess', 'Chess', '', 'someday', 0)",
+                "INSERT INTO interests (id, name, why, state, synced_at, enabled) VALUES
+                    ('rust', 'Rust', 'I write Rust daily', 'active', 0, 1),
+                    ('gpu', 'GPU kernels', '', 'active', 0, 1),
+                    ('chess', 'Chess', '', 'someday', 0, 0)",
             )
             .unwrap();
             crate::watch::set(c, "gpu", &["CUDA".into()]).unwrap();
@@ -583,7 +584,7 @@ mod tests {
         let (err, got) = tool(&app, "list_interests", json!({})).await;
         assert!(!err, "{got}");
         let interests = got["interests"].as_array().unwrap();
-        assert_eq!(interests.len(), 2, "someday interests are left out");
+        assert_eq!(interests.len(), 2, "interests switched off are left out");
         let rust = interests.iter().find(|i| i["id"] == "rust").unwrap();
         assert_eq!(rust["why"], "I write Rust daily");
         assert_eq!(rust["unscored"], 1);

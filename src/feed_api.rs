@@ -88,15 +88,15 @@ pub fn view(c: &Connection, q: &FeedQuery) -> Result<Vec<Value>, String> {
     items::list(c, &query).map_err(|e| e.to_string())
 }
 
-/// Per active interest: what's unread, for the sidebar; and totals.
+/// Per interest switched on: what's unread, for the sidebar; and totals.
 pub fn counts(c: &Connection) -> rusqlite::Result<Value> {
     let interests: Vec<Value> = c
         .prepare(
             "SELECT n.id, n.name,
                 (SELECT count(*) FROM item_interests x JOIN items i ON i.id = x.item_id
                  WHERE x.interest_id = n.id AND i.hidden_at IS NULL AND i.read_at IS NULL)
-             FROM interests n WHERE n.gone = 0 AND n.state = 'active'
-             ORDER BY n.position, n.name",
+             FROM interests n WHERE n.gone = 0 AND n.enabled = 1
+             ORDER BY n.origin = 'kite', n.position, n.name COLLATE NOCASE",
         )?
         .query_map([], |r| {
             Ok(json!({

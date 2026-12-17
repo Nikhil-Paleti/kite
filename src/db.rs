@@ -23,6 +23,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/006_ideas.sql"),
     include_str!("../migrations/007_jobs.sql"),
     include_str!("../migrations/008_kite_reads_slate_only.sql"),
+    include_str!("../migrations/009_interest_toggles.sql"),
 ];
 
 /// Handle to the database, cheap to clone.

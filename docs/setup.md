@@ -54,8 +54,9 @@ in kite's Settings:
 - `slate.url`: your slate's address.
 - `slate.token`: the token.
 
-Press **Sync now** on the Settings page. Your Interests show in the
-sidebar; their feeds fill as sources are read.
+Open **Manage interests** and press **Sync from slate**. Your Interests
+show as blocks; press one to switch it off, and add any kite-only
+interests there too. The sidebar lists the ones switched on.
 
 ## 5. Add sources and watch terms
 

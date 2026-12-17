@@ -98,7 +98,7 @@ pub struct Matcher {
 
 pub fn matchers(c: &Connection) -> rusqlite::Result<Vec<Matcher>> {
     let ids: Vec<(String, String)> = c
-        .prepare("SELECT id, name FROM interests WHERE gone = 0 AND state = 'active'")?
+        .prepare("SELECT id, name FROM interests WHERE gone = 0 AND enabled = 1")?
         .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
         .collect::<Result<_, _>>()?;
     ids.into_iter()
@@ -571,7 +571,8 @@ pub(crate) mod tests {
                 ("chess", "Chess", "someday"),
             ] {
                 c.execute(
-                    "INSERT INTO interests (id, name, state, synced_at) VALUES (?1, ?2, ?3, 0)",
+                    "INSERT INTO interests (id, name, state, synced_at, enabled)
+                     VALUES (?1, ?2, ?3, 0, ?3 = 'active')",
                     params![id, name, state],
                 )?;
             }

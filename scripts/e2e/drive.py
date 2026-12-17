@@ -79,6 +79,17 @@ for name, terms in (("Machine learning", ["speculative decoding"]), ("Rust", ["t
     s, b = call("PUT", f"{KITE}/api/interests/{ids[name]}/watch-terms", {"terms": terms}, ME)
     check(f"watch terms for {name}", s == 200 and b["watch_terms"] == terms, b)
 
+# An interest added in kite, switched off; a sync from slate keeps both.
+s, bread = call("POST", f"{KITE}/api/interests", {"name": "Bread baking", "why": "weekends"}, ME)
+check("added an interest in kite", s == 200 and bread["from"] == "kite" and bread["on"], bread)
+s, b = call("PATCH", f"{KITE}/api/interests/{bread['id']}", {"on": False}, ME)
+check("switched it off", s == 200 and b["on"] is False, b)
+s, b = call("POST", f"{KITE}/api/interests/sync", None, ME)
+on = {i["name"]: i["on"] for i in b["interests"]}
+check("a sync keeps it, off, beside slate's", on == {"Machine learning": True, "Rust": True, "Bread baking": False}, b)
+s, b = call("GET", f"{KITE}/api/feed/counts", headers=ME)
+check("the sidebar shows only interests that are on", sorted(i["name"] for i in b["interests"]) == ["Machine learning", "Rust"], b)
+
 # Sources.
 for body in ({"kind": "rss", "name": "Example blog", "config": {"url": f"{W}/feed.xml"}},
              {"kind": "hn_front"}, {"kind": "hn_search"}, {"kind": "hf_papers"},
