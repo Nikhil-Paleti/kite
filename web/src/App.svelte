@@ -66,7 +66,7 @@
   {:else if router.route.page === 'sources'}
     <SourcesPage {counts} />
   {:else if router.route.page === 'settings'}
-    <SettingsPage {counts} />
+    <SettingsPage {counts} {router} section={router.route.section} />
   {:else if router.route.page === 'browse'}
     <BrowsePage {router} {counts} />
   {:else}

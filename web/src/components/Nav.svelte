@@ -65,7 +65,12 @@
 
 <NavSection title="Sources">
   {#each SOURCES as f (f.label)}
-    <NavItem label={f.label} href={href(f.route)} onclick={go(f.route)} active={same(router.route, f.route)}>
+    <NavItem
+      label={f.label}
+      href={href(f.route)}
+      onclick={go(f.route)}
+      active={f.route.page === 'settings' ? router.route.page === 'settings' : same(router.route, f.route)}
+    >
       {#snippet icon()}<Icon name={f.icon} />{/snippet}
     </NavItem>
   {/each}

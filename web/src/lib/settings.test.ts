@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { changed, grouped, label, patchOf } from './settings';
+import { changed, label, patchOf } from './settings';
 import type { Setting } from './types';
 
 const S: Setting[] = [
@@ -11,8 +11,7 @@ const S: Setting[] = [
 ];
 
 describe('settings', () => {
-  it('groups by prefix in a fixed order, with Other last', () => {
-    expect(grouped(S).map((g) => g.title)).toEqual(['slate', 'Scoring', 'Feed', 'Other']);
+  it('names a setting without its group', () => {
     expect(label('scoring.endpoint_url')).toBe('endpoint url');
   });
 

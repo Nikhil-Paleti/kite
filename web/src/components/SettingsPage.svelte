@@ -1,13 +1,24 @@
 <script lang="ts">
-  // Every setting kite has, grouped, with how scoring and the slate sync
-  // last went. Changes are saved together, all or nothing.
-  import { Button, EmptyState, PageHeader, RelativeTime, Select, SkeletonRows, Switch, TextField, toast } from 'mica';
+  // Settings, a page at a time: kite's own, slate, scoring and ideas, then
+  // one page per kind of source with its settings and its sources. Changes
+  // on any page are saved together, all or nothing.
+  import { Button, EmptyState, Icon, NavItem, NavSection, PageHeader, RelativeTime, SkeletonRows, Subhead, toast } from 'mica';
+  import { MediaQuery } from 'svelte/reactivity';
   import { api, problem } from '../lib/api';
   import type { CountsStore } from '../lib/counts.svelte';
-  import { changed, grouped, label, patchOf, type Draft } from '../lib/settings';
+  import type { Router } from '../lib/router.svelte';
+  import { href } from '../lib/route';
+  import { patchOf, type Draft } from '../lib/settings';
+  import { GENERAL, SOURCE_PAGES, pageById, sectionsOf, unplaced, type SettingsPage } from '../lib/settingsPages';
   import type { InterestsStatus, JobRun, ScoringStatus, Setting } from '../lib/types';
+  import SettingField from './SettingField.svelte';
+  import SourceList from './SourceList.svelte';
 
-  let { counts }: { counts: CountsStore } = $props();
+  let { counts, router, section }: { counts: CountsStore; router: Router; section?: string } = $props();
+
+  const phone = new MediaQuery('(max-width: 760px)');
+  // On a phone, /settings is the list of pages; on a computer it's kite's page.
+  const page = $derived(pageById(section) ?? (phone.current ? undefined : GENERAL[0]));
 
   let settings = $state<Setting[] | null>(null);
   let error = $state<string | null>(null);
@@ -142,174 +153,174 @@
   </p>
 {/snippet}
 
-<div class="page">
-  <PageHeader title="Settings" description="Everything here starts empty or at a sensible value; change what you need.">
-    {#snippet actions()}
-      {#if dirty || Object.keys(resets).length}
-        <Button variant="ghost" onclick={undo}>Undo changes</Button>
-      {/if}
-      <Button variant="primary" loading={saving} disabled={!dirty} onclick={() => void save()}>
-        {dirty > 1 ? `Save ${dirty} changes` : 'Save'}
-      </Button>
-    {/snippet}
-  </PageHeader>
+{#snippet pages(list: SettingsPage[])}
+  {#each list as p (p.id)}
+    {@const to = { page: 'settings' as const, section: p.id }}
+    <NavItem label={p.title} href={href(to)} onclick={router.link(to)} active={page?.id === p.id}>
+      {#snippet icon()}<Icon name={p.icon} />{/snippet}
+    </NavItem>
+  {/each}
+{/snippet}
 
-  <div class="panels">
-    <section class="panel">
-      <h2>Interests from slate</h2>
-      {#if sync}
-        <p class="meta">{sync.interests.length} interests</p>
-        {@render runLine(sync.sync, 'Not synced yet')}
-      {:else}
-        <p class="meta">Set slate url and token below to read your interests.</p>
+{#snippet saveActions()}
+  {#if dirty || Object.keys(resets).length}
+    <Button variant="ghost" onclick={undo}>Undo changes</Button>
+  {/if}
+  <Button variant="primary" loading={saving} disabled={!dirty} onclick={() => void save()}>
+    {dirty > 1 ? `Save ${dirty} changes` : 'Save'}
+  </Button>
+{/snippet}
+
+{#snippet fields(list: Setting[])}
+  {#each list as s (s.key)}
+    {#if s.kind === 'bool'}
+      <SettingField setting={s} bind:flag={flags[s.key]} resetting={!!resets[s.key]} onreset={() => reset(s)} />
+    {:else}
+      <SettingField
+        setting={s}
+        bind:text={text[s.key]}
+        resetting={!!resets[s.key]}
+        error={'key' in patch && patch.key === s.key ? patch.problem : undefined}
+        onreset={() => reset(s)}
+      />
+    {/if}
+  {/each}
+{/snippet}
+
+<div class="settings" class:phone={phone.current}>
+  {#if !page || !phone.current}
+    <nav class="side" aria-label="Settings pages">
+      {#if phone.current}<PageHeader title="Settings" />{/if}
+      <NavSection title="Settings">{@render pages(GENERAL)}</NavSection>
+      <NavSection title="Sources">{@render pages(SOURCE_PAGES)}</NavSection>
+    </nav>
+  {/if}
+
+  {#if page}
+    <div class="content">
+      {#if phone.current}
+        <Button variant="ghost" size="sm" onclick={() => router.go({ page: 'settings' })}>
+          {#snippet icon()}<Icon name="sidebar" size="sm" />{/snippet}
+          Settings
+        </Button>
       {/if}
-      <Button size="sm" loading={busy === 'sync'} onclick={() => void syncNow()}>Sync now</Button>
-    </section>
-    <section class="panel">
-      <h2>Scoring</h2>
-      {#if scoring}
-        <p class="meta">{MODES[scoring.mode] ?? scoring.mode}</p>
-        <p class="meta">{scoring.unscored} waiting · {scoring.items_today} scored today</p>
-        {@render runLine(scoring.last_run, 'Nothing scored yet')}
-        {#if scoring.mode === 'endpoint'}
-          <Button size="sm" loading={busy === 'score'} onclick={() => void scoreNow()}>Score now</Button>
+      <PageHeader title={page.title} description={page.about}>
+        {#snippet actions()}{@render saveActions()}{/snippet}
+      </PageHeader>
+
+      {#if page.id === 'slate'}
+        <Subhead title="Interests">
+          {#snippet actions()}
+            <Button size="sm" loading={busy === 'sync'} onclick={() => void syncNow()}>Sync now</Button>
+          {/snippet}
+        </Subhead>
+        {#if sync}
+          <p class="meta">
+            {sync.interests.length} interests, {sync.interests.filter((i) => i.on).length} on.
+            <a href={href({ page: 'interests' })} onclick={router.link({ page: 'interests' })}>Manage interests</a>
+          </p>
+          {@render runLine(sync.sync, 'Not synced yet')}
+        {:else}
+          <p class="meta">Set slate's address and token below to read your interests.</p>
         {/if}
-      {:else}
-        <p class="meta">Loading…</p>
+      {:else if page.id === 'scoring'}
+        <Subhead title="Now">
+          {#snippet actions()}
+            {#if scoring?.mode === 'endpoint'}
+              <Button size="sm" loading={busy === 'score'} onclick={() => void scoreNow()}>Score now</Button>
+            {/if}
+          {/snippet}
+        </Subhead>
+        {#if scoring}
+          <p class="meta">{MODES[scoring.mode] ?? scoring.mode}</p>
+          <p class="meta">{scoring.unscored} waiting · {scoring.items_today} scored today</p>
+          {@render runLine(scoring.last_run, 'Nothing scored yet')}
+        {:else}
+          <p class="meta">Loading…</p>
+        {/if}
       {/if}
-    </section>
-  </div>
 
-  {#if error}
-    <EmptyState title="Couldn't load settings" description={error}>
-      {#snippet action()}<Button onclick={() => void load()}>Try again</Button>{/snippet}
-    </EmptyState>
-  {:else if !settings}
-    <SkeletonRows count={6} description />
-  {:else}
-    <form
-      onsubmit={(e) => {
-        e.preventDefault();
-        void save();
-      }}
-    >
-      {#each grouped(settings) as g (g.title)}
-        <section class="group">
-          <h2>{g.title}</h2>
-          <ul class="list">
-            {#each g.settings as s (s.key)}
-              <li class="setting">
-                <div class="control">
-                  {#if s.kind === 'bool'}
-                    <Switch bind:checked={flags[s.key]!} description={s.about}>{label(s.key)}</Switch>
-                  {:else if s.kind === 'choice'}
-                    <Select
-                      label={label(s.key)}
-                      showLabel
-                      options={s.options.map((o) => ({ value: o, label: o }))}
-                      bind:value={text[s.key]}
-                    />
-                    <p class="about">{s.about}</p>
-                  {:else if s.kind === 'secret'}
-                    <TextField
-                      label={label(s.key)}
-                      type="password"
-                      autocomplete="off"
-                      description={s.about}
-                      placeholder={resets[s.key] ? 'Clears when you save' : s.set ? 'Set; type to replace it' : 'Not set'}
-                      bind:value={text[s.key]!}
-                    />
-                  {:else}
-                    <TextField
-                      label={label(s.key)}
-                      type={s.kind === 'url' ? 'url' : 'text'}
-                      inputmode={s.kind === 'int' ? 'numeric' : undefined}
-                      mono={s.kind === 'url'}
-                      description={s.kind === 'int' ? `${s.about} (${s.min} to ${s.max})` : s.about}
-                      error={'key' in patch && patch.key === s.key ? patch.problem : undefined}
-                      bind:value={text[s.key]!}
-                    />
-                  {/if}
-                </div>
-                {#if changed(s) && !resets[s.key]}
-                  <Button variant="ghost" size="sm" onclick={() => reset(s)}>
-                    {s.kind === 'secret' ? 'Clear' : 'Reset'}
-                  </Button>
-                {/if}
-              </li>
-            {/each}
-          </ul>
-        </section>
-      {/each}
-    </form>
+      {#if error}
+        <EmptyState title="Couldn't load settings" description={error}>
+          {#snippet action()}<Button onclick={() => void load()}>Try again</Button>{/snippet}
+        </EmptyState>
+      {:else if !settings}
+        <SkeletonRows count={4} description />
+      {:else}
+        <form
+          onsubmit={(e) => {
+            e.preventDefault();
+            void save();
+          }}
+        >
+          {#each sectionsOf(page, settings) as g (g.title)}
+            <section class="group">
+              <Subhead title={g.title} />
+              {@render fields(g.settings)}
+            </section>
+          {/each}
+          {#if page.id === 'kite' && unplaced(settings).length}
+            <section class="group">
+              <Subhead title="Other" />
+              {@render fields(unplaced(settings))}
+            </section>
+          {/if}
+        </form>
+      {/if}
+
+      {#if page.sources}
+        <SourceList {counts} only={page.sources} kinds={page.kinds} empty="Add one to start reading {page.title}." />
+      {/if}
+    </div>
   {/if}
 </div>
 
 <style>
-  .page {
-    max-width: var(--feed-width);
+  .settings {
+    display: grid;
+    grid-template-columns: 208px minmax(0, 1fr);
+    gap: var(--mica-space-8);
+    max-width: calc(var(--feed-width) + 240px);
     margin: 0 auto;
     padding: var(--mica-space-4);
   }
-  .panels {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-    gap: var(--mica-space-3);
-    margin-bottom: var(--mica-space-6);
+  .settings.phone {
+    display: block;
+    padding: var(--mica-space-2) var(--mica-space-4);
   }
-  .panel {
+  .side {
+    position: sticky;
+    top: var(--mica-space-4);
+    align-self: start;
     display: flex;
     flex-direction: column;
-    align-items: flex-start;
-    gap: var(--mica-space-1);
-    padding: var(--mica-space-3) var(--mica-space-4);
-    background: var(--mica-surface);
-    border: 1px solid var(--mica-line);
-    border-radius: var(--mica-radius-lg);
+    gap: var(--mica-space-4);
   }
-  h2 {
-    margin: 0 0 var(--mica-space-2);
-    font-size: var(--mica-font-size-md);
-    color: var(--mica-text);
+  .content {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .content > :global(.mica-button:first-child) {
+    align-self: flex-start;
   }
   .group {
-    margin-bottom: var(--mica-space-6);
-  }
-  .list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    background: var(--mica-surface);
-    border: 1px solid var(--mica-line);
-    border-radius: var(--mica-radius-lg);
-  }
-  .setting {
-    display: flex;
-    gap: var(--mica-space-3);
-    align-items: flex-start;
-    padding: var(--mica-space-3) var(--mica-space-4);
-  }
-  .setting + .setting {
-    border-top: 1px solid var(--mica-line);
-  }
-  .control {
-    flex: 1;
-    min-width: 0;
+    margin-bottom: var(--mica-space-4);
   }
   .meta,
-  .status,
-  .about {
-    margin: 0;
+  .status {
+    margin: 0 0 var(--mica-space-1);
     color: var(--mica-text-3);
     font-size: var(--mica-font-size-sm);
   }
-  .about {
-    margin-top: var(--mica-space-1);
+  .meta a {
+    color: var(--mica-accent-text);
+  }
+  .status {
+    margin-bottom: var(--mica-space-4);
   }
   .status.bad {
     color: var(--mica-danger-text);
-  }
-  .panel :global(button) {
-    margin-top: var(--mica-space-2);
   }
 </style>
