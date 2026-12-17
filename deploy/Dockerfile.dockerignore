@@ -1,0 +1,6 @@
+.git
+/target
+/kite
+*.db
+*.db-wal
+*.db-shm

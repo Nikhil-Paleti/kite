@@ -1,2 +1,66 @@
 # kite
-Your interests, fed: a small feed app that reads slate Interests
+
+**Your interests, fed.**<br />
+kite reads your [slate](https://github.com/Nikhil-Paleti/slate) Interests
+and brings you what's new for each one: papers, videos, Hacker News threads
+and blog posts. One Rust binary and a SQLite file, on your own server.
+
+Status: early. This is the server's skeleton: login, database and build.
+The plan is in five milestones: fetching sources, an MCP server, scoring
+that you choose (off, a scheduled agent run over MCP, or any
+OpenAI-compatible API), and a web app.
+
+## How it fits together
+
+- **Fetching needs no model.** kite pulls its sources on a timer, drops
+  duplicates and obvious noise with plain rules, and stores the items.
+- **An MCP server, always.** Agents read new items and write scores and
+  summaries back.
+- **Settings, not code.** Sources, intervals, scoring and limits are
+  settings kept in kite's database. No provider or model is built in.
+
+## Try it locally
+
+You need Rust 1.85 or newer.
+
+```sh
+cargo run -- --dev me
+curl http://127.0.0.1:7879/api/me
+```
+
+`--dev` skips login, and only debug builds have it.
+
+## Login
+
+kite has no login of its own and won't start without one in front of it,
+the same way slate works. A proxy such as Caddy with forward auth
+([tessera](https://github.com/Nikhil-Paleti/tessera), Authelia and the like)
+signs you in and passes on who you are:
+
+| Setting | Default |
+| --- | --- |
+| `KITE_ADDR` | `127.0.0.1:7879` (loopback only) |
+| `KITE_DB` | `kite.db` |
+| `KITE_PROXY_SECRET_FILE` | required: the secret the proxy sends in `X-Kite-Proxy-Secret` (`openssl rand -hex 32`, `chmod 600`) |
+| `KITE_OWNER` | required: the one user kite serves, as the proxy names them |
+| `KITE_USER_HEADER` | `Remote-User` (`X-Tessera-User` behind tessera) |
+| `KITE_AGENT_HEADER` | unset: the header naming an agent's token (`X-Tessera-Token`) |
+| `KITE_SCOPE_HEADER` | unset: `read` or `read-write` (`X-Tessera-Scope`) |
+
+## Build and check
+
+Both run in Docker, so the host needs only Docker.
+
+```sh
+scripts/check.sh   # cargo fmt --check, clippy with warnings as errors, tests
+deploy/build.sh    # a static x86_64 Linux binary at ./kite
+```
+
+kite has no hosted CI: each pull request carries the output of
+`scripts/check.sh`.
+
+## Licence
+
+[AGPL-3.0](LICENSE), like slate. Run, change and share kite freely. If you
+run a changed version that other people use over a network, share your
+changes with them.

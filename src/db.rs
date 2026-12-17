@@ -1,0 +1,157 @@
+//! SQLite storage: opening the database, pragmas and schema migrations.
+//!
+//! kite keeps one connection behind a mutex, like slate. It's a single-user
+//! server and SQLite answers in microseconds, so a pool would only add
+//! moving parts.
+//! Blocking work runs on tokio's blocking pool through [`Db::call`].
+
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+
+use anyhow::{Context, bail};
+use rusqlite::Connection;
+
+/// Schema migrations, applied in order. Index `i` moves the database from
+/// `user_version = i` to `i + 1`. Never edit a migration that has shipped;
+/// add a new one.
+const MIGRATIONS: &[&str] = &[];
+
+/// Handle to the database, cheap to clone.
+#[derive(Clone)]
+pub struct Db {
+    conn: Arc<Mutex<Connection>>,
+}
+
+impl Db {
+    /// Opens (or creates) the database at `path` and migrates it.
+    pub fn open(path: &Path) -> anyhow::Result<Self> {
+        let conn = Connection::open(path)
+            .with_context(|| format!("opening database {}", path.display()))?;
+        Self::init(conn)
+    }
+
+    /// Opens a private in-memory database, for tests.
+    pub fn open_in_memory() -> anyhow::Result<Self> {
+        Self::init(Connection::open_in_memory()?)
+    }
+
+    fn init(mut conn: Connection) -> anyhow::Result<Self> {
+        // WAL lets reads run alongside a write and survives power loss well.
+        // NORMAL sync is safe under WAL and much kinder to an SD card.
+        conn.pragma_update(None, "journal_mode", "WAL")?;
+        conn.pragma_update(None, "synchronous", "NORMAL")?;
+        conn.pragma_update(None, "foreign_keys", "ON")?;
+        conn.pragma_update(None, "busy_timeout", 5000)?;
+        migrate(&mut conn)?;
+        Ok(Self {
+            conn: Arc::new(Mutex::new(conn)),
+        })
+    }
+
+    /// Runs `f` with the connection on the blocking thread pool.
+    pub async fn call<T, F>(&self, f: F) -> anyhow::Result<T>
+    where
+        F: FnOnce(&mut Connection) -> anyhow::Result<T> + Send + 'static,
+        T: Send + 'static,
+    {
+        let conn = self.conn.clone();
+        tokio::task::spawn_blocking(move || {
+            let mut guard = conn.lock().unwrap_or_else(|e| e.into_inner());
+            f(&mut guard)
+        })
+        .await?
+    }
+}
+
+/// Current schema version stored in the database.
+pub fn schema_version(conn: &Connection) -> rusqlite::Result<usize> {
+    conn.pragma_query_value(None, "user_version", |r| r.get(0))
+}
+
+fn migrate(conn: &mut Connection) -> anyhow::Result<()> {
+    run_migrations(conn, MIGRATIONS)
+}
+
+fn run_migrations(conn: &mut Connection, migrations: &[&str]) -> anyhow::Result<()> {
+    let current = schema_version(conn)?;
+    if current > migrations.len() {
+        bail!(
+            "database schema is version {current}, newer than this kite binary knows ({}); \
+             upgrade kite",
+            migrations.len()
+        );
+    }
+    for (i, sql) in migrations.iter().enumerate().skip(current) {
+        let tx = conn.transaction()?;
+        tx.execute_batch(sql)
+            .with_context(|| format!("applying migration {}", i + 1))?;
+        tx.pragma_update(None, "user_version", i + 1)?;
+        tx.commit()?;
+        tracing::info!(version = i + 1, "applied migration");
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const TEST: &[&str] = &["CREATE TABLE a (x INTEGER);", "CREATE TABLE b (y INTEGER);"];
+
+    #[test]
+    fn migrations_apply_once_in_order() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        run_migrations(&mut conn, &TEST[..1]).unwrap();
+        assert_eq!(schema_version(&conn).unwrap(), 1);
+        run_migrations(&mut conn, TEST).unwrap();
+        run_migrations(&mut conn, TEST).unwrap();
+        assert_eq!(schema_version(&conn).unwrap(), 2);
+        conn.execute("INSERT INTO b (y) VALUES (1)", []).unwrap();
+    }
+
+    #[test]
+    fn failed_migration_rolls_back() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        let bad = &["CREATE TABLE a (x INTEGER);", "CREATE TABLE c (; nope"];
+        assert!(run_migrations(&mut conn, bad).is_err());
+        assert_eq!(schema_version(&conn).unwrap(), 1);
+    }
+
+    #[test]
+    fn refuses_newer_database() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        run_migrations(&mut conn, TEST).unwrap();
+        let err = run_migrations(&mut conn, &TEST[..1]).unwrap_err();
+        assert!(err.to_string().contains("newer"));
+    }
+
+    #[test]
+    fn file_database_uses_wal() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Db::open(&dir.path().join("kite.db")).unwrap();
+        let mode: String = db
+            .conn
+            .lock()
+            .unwrap()
+            .pragma_query_value(None, "journal_mode", |r| r.get(0))
+            .unwrap();
+        assert_eq!(mode, "wal");
+    }
+
+    #[test]
+    fn real_migrations_apply() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        migrate(&mut conn).unwrap();
+        assert_eq!(schema_version(&conn).unwrap(), MIGRATIONS.len());
+    }
+
+    #[tokio::test]
+    async fn call_runs_on_blocking_pool() {
+        let db = Db::open_in_memory().unwrap();
+        let one: i64 = db
+            .call(|c| Ok(c.query_row("SELECT 1", [], |r| r.get(0))?))
+            .await
+            .unwrap();
+        assert_eq!(one, 1);
+    }
+}
