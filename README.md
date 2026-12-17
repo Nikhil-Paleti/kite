@@ -57,12 +57,15 @@ The flags below only say how kite runs on the machine.
 
 ## Interests
 
-You keep your interests in kite, on the Interests page: a name, why it
-matters to you (scoring and ideas read it) and a switch. kite fetches,
-scores and makes ideas only for the ones switched on.
-`GET /api/interests` lists them, `POST /api/interests` adds one,
-`PATCH /api/interests/{id}` switches one (`{"on": false}`) or changes its
-name or why, and `DELETE` removes one (its items stay).
+You keep your interests in kite, on the Interests page, ranked in the
+order you drag them into: a name, why it matters to you (needed; scoring
+and ideas read it) and a switch. kite fetches, scores and makes ideas only
+for the ones switched on.
+`GET /api/interests` lists them first-ranked first, `POST /api/interests`
+adds one at the bottom (`{"name", "why"}`), `PATCH /api/interests/{id}`
+switches one (`{"on": false}`) or changes its name or why,
+`PUT /api/interests/order` ranks them (`{"ids": [...]}`, every interest
+once) and `DELETE` removes one (its items stay).
 
 Each interest can have watch terms, the words kite looks for in new items
 (like `tokio` or `speculative decoding`):

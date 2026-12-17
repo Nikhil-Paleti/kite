@@ -84,6 +84,14 @@ on = {i["name"]: i["on"] for i in b["interests"]}
 check("kite keeps all three", on == {"Machine learning": True, "Rust": True, "Bread baking": False}, b)
 s, b = call("POST", f"{KITE}/api/interests/sync", None, ME)
 check("there's no slate sync any more", s in (404, 405), b)
+s, b = call("POST", f"{KITE}/api/interests", {"name": "Chess"}, ME)
+check("an interest needs why it matters", s == 400 and "why" in b["error"]["message"], b)
+order = [ids["Rust"], bread["id"], ids["Machine learning"]]
+s, b = call("PUT", f"{KITE}/api/interests/order", {"ids": order}, ME)
+check("ranked them by dragging", s == 200 and [i["id"] for i in b["interests"]] == order
+      and [i["rank"] for i in b["interests"]] == [1, 2, 3], b)
+err, out = mcp("tok-agent", "list_interests", {})
+check("the agent sees them first-ranked first", not err and [i["name"] for i in out["interests"]] == ["Rust", "Machine learning"], out)
 s, b = call("GET", f"{KITE}/api/feed/counts", headers=ME)
 check("the sidebar shows only interests that are on", sorted(i["name"] for i in b["interests"]) == ["Machine learning", "Rust"], b)
 

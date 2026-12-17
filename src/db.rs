@@ -25,6 +25,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/008_kite_reads_slate_only.sql"),
     include_str!("../migrations/009_interest_toggles.sql"),
     include_str!("../migrations/010_kite_keeps_its_own_interests.sql"),
+    include_str!("../migrations/011_interest_rank.sql"),
 ];
 
 /// Handle to the database, cheap to clone.
@@ -196,7 +197,7 @@ mod tests {
                INSERT INTO slate_sync VALUES (1, 1, 1, 'ok');"#,
         )
         .unwrap();
-        migrate(&mut c).unwrap();
+        run_migrations(&mut c, &MIGRATIONS[..10]).unwrap();
         let keys: Vec<String> = c
             .prepare("SELECT key FROM settings ORDER BY key")
             .unwrap()
@@ -228,6 +229,27 @@ mod tests {
             )
             .ok();
         assert_eq!(sync, None);
+    }
+
+    #[test]
+    fn interests_are_ranked_in_the_order_kite_showed_them() {
+        let mut c = Connection::open_in_memory().unwrap();
+        run_migrations(&mut c, &MIGRATIONS[..10]).unwrap();
+        c.execute_batch(
+            "INSERT INTO interests (id, name, position, gone) VALUES
+                 ('a', 'Zig', 'b', 0), ('b', 'Rust', 'a', 0), ('c', 'Bread', '', 0),
+                 ('d', 'Apple', '', 0), ('e', 'Old', 'a', 1);",
+        )
+        .unwrap();
+        migrate(&mut c).unwrap();
+        let names: Vec<String> = c
+            .prepare("SELECT name FROM interests ORDER BY rank")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(names, ["Rust", "Zig", "Apple", "Bread", "Old"]);
     }
 
     #[tokio::test]

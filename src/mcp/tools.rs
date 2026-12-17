@@ -45,7 +45,8 @@ pub const TOOLS: &[Tool] = &[
     Tool {
         name: "list_interests",
         title: "List interests",
-        description: "Lists the interests the owner switched on: id, name, why it matters, \
+        description: "Lists the interests the owner switched on, the one they rank highest \
+        first: id, name, rank (1 matters most), why it matters, \
         watch terms (the words kite files items under it by), how many items wait to be \
         scored, and feedback: titles the owner gave a thumbs up or down under it. Call this \
         first.",

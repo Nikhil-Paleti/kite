@@ -110,7 +110,7 @@ pub fn counts(c: &Connection) -> rusqlite::Result<Value> {
                 (SELECT count(*) FROM item_interests x JOIN items i ON i.id = x.item_id
                  WHERE x.interest_id = n.id AND i.hidden_at IS NULL AND i.read_at IS NULL)
              FROM interests n WHERE n.gone = 0 AND n.enabled = 1
-             ORDER BY n.position = '', n.position, n.name COLLATE NOCASE",
+             ORDER BY n.rank, n.name COLLATE NOCASE",
         )?
         .query_map([], |r| {
             Ok(json!({

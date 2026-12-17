@@ -399,7 +399,7 @@ pub fn get(c: &Connection, id: i64) -> rusqlite::Result<Option<serde_json::Value
             "SELECT ii.interest_id, n.name, ii.matched, ii.score, ii.summary, ii.why,
                     ii.scored_by, ii.scored_at
              FROM item_interests ii JOIN interests n ON n.id = ii.interest_id
-             WHERE ii.item_id = ?1 AND n.gone = 0 ORDER BY n.position, n.name",
+             WHERE ii.item_id = ?1 AND n.gone = 0 ORDER BY n.rank, n.name",
         )?
         .query_map([id], |r| {
             Ok(json!({
