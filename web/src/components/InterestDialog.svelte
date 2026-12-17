@@ -76,8 +76,8 @@
   <div class="fields">
     <TextField label="Name" bind:value={name} placeholder="Like Bread baking" required />
     <TextField
-      label="Why it matters"
-      description="Optional. Scoring reads it to judge what fits."
+      label="Why it matters (optional)"
+      description="A name is enough. If you add a why, scoring reads it the same way it reads the why on your slate interests."
       multiline
       bind:value={why}
     />

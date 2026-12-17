@@ -126,6 +126,7 @@
               </Button>
             {/if}
           </div>
+          {#if i.why}<p class="why" class:dim={!i.on}>{i.why}</p>{/if}
           <span class="from" class:dim={!i.on}>
             {i.from === 'slate' ? 'From slate' : 'Added in kite'}{#if i.from === 'slate' && i.state !== 'active'}
               · {i.state}{/if}
@@ -178,6 +179,17 @@
   .name {
     font-weight: 600;
     overflow-wrap: anywhere;
+  }
+  /* Why it matters, from slate or typed in kite: two lines at most. */
+  .why {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    margin: 0 0 var(--mica-space-1);
+    color: var(--mica-text-2);
+    font-size: var(--mica-font-size-sm);
   }
   .from {
     color: var(--mica-text-2);
