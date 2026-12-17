@@ -158,9 +158,7 @@
     list-style: none;
     margin: 0;
     padding: 0;
-    background: var(--mica-surface);
-    border: 1px solid var(--mica-line);
-    border-radius: var(--mica-radius-lg);
+    border-block: 1px solid var(--mica-line);
   }
   .source {
     display: flex;

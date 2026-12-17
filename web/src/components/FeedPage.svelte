@@ -165,10 +165,7 @@
     padding: var(--mica-space-4);
   }
   .list {
-    background: var(--mica-surface);
-    border: 1px solid var(--mica-line);
-    border-radius: var(--mica-radius-lg);
-    overflow: hidden;
+    border-top: 1px solid var(--mica-line);
   }
   .more {
     display: flex;
@@ -178,10 +175,6 @@
   @media (max-width: 760px) {
     .page {
       padding: var(--mica-space-2) 0;
-    }
-    .list {
-      border-radius: 0;
-      border-inline: 0;
     }
   }
 </style>

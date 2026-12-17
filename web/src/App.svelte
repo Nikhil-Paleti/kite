@@ -110,8 +110,12 @@
     grid-template-columns: var(--sidebar-width) 1fr;
     height: 100%;
   }
+  /* As in slate: the sidebar sits on mica's subtle background and the
+     page on its raised surface, so lists and messages sit on the page
+     itself rather than in a box sunk into grey. */
   .window .body {
     overflow-y: auto;
+    background: var(--mica-raised);
   }
   .brand,
   .top {
@@ -126,6 +130,7 @@
   }
   .phone {
     min-height: 100%;
+    background: var(--mica-raised);
     padding-top: env(safe-area-inset-top);
     /* Room for the floating tab bar. */
     padding-bottom: calc(env(safe-area-inset-bottom) + 88px);

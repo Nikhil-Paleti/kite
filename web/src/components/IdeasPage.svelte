@@ -1,7 +1,7 @@
 <script lang="ts">
   // Ideas kite (or your scheduled agent) made from a week of each interest.
   // They stay in kite; set one aside once you're done with it.
-  import { Button, EmptyState, Icon, LinkChip, PageHeader, RelativeTime, SegmentedControl, SkeletonRows, toast } from 'mica';
+  import { Button, Card, EmptyState, Icon, LinkChip, PageHeader, RelativeTime, SegmentedControl, SkeletonRows, toast } from 'mica';
   import { api, HttpError, problem } from '../lib/api';
   import type { CountsStore } from '../lib/counts.svelte';
   import type { Idea, IdeaState } from '../lib/types';
@@ -104,7 +104,7 @@
   {:else}
     <div class="list">
       {#each ideas as idea (idea.id)}
-        <article class="idea">
+        <Card element="article">
           <p class="meta">
             <span>{idea.interest.name ?? idea.interest.id}</span>
             <span aria-hidden="true">·</span>
@@ -128,7 +128,7 @@
               <Button size="sm" disabled={busy === idea.id} onclick={() => void setAside(idea, false)}>Bring back</Button>
             {/if}
           </div>
-        </article>
+        </Card>
       {/each}
     </div>
   {/if}
@@ -144,15 +144,6 @@
     display: flex;
     flex-direction: column;
     gap: var(--mica-space-3);
-  }
-  .idea {
-    display: flex;
-    flex-direction: column;
-    gap: var(--mica-space-2);
-    padding: var(--mica-space-4);
-    background: var(--mica-surface);
-    border: 1px solid var(--mica-line);
-    border-radius: var(--mica-radius-lg);
   }
   h2 {
     margin: 0;
