@@ -45,12 +45,32 @@ pub struct AppState {
     pub wake: std::sync::Arc<tokio::sync::Notify>,
 }
 
+/// kite's HTTP client. `system` trusts the system's CA certificates, as
+/// the platform verifier finds them; otherwise only the Mozilla roots
+/// built into kite.
+fn client(system: bool) -> reqwest::Result<reqwest::Client> {
+    let b = reqwest::Client::builder().user_agent(concat!("kite/", env!("CARGO_PKG_VERSION")));
+    if system {
+        return b.build();
+    }
+    let roots = webpki_root_certs::TLS_SERVER_ROOT_CERTS
+        .iter()
+        .map(|c| reqwest::Certificate::from_der(c))
+        .collect::<reqwest::Result<Vec<_>>>()?;
+    b.tls_certs_only(roots).build()
+}
+
 impl AppState {
     pub fn new(db: Db) -> Self {
-        let http = reqwest::Client::builder()
-            .user_agent(concat!("kite/", env!("CARGO_PKG_VERSION")))
-            .build()
-            .expect("an HTTP client with no special settings builds");
+        let http = client(true).unwrap_or_else(|e| {
+            // A server or container with no CA certificates installed: use
+            // the Mozilla roots built into kite rather than fail to start.
+            tracing::warn!(
+                error = %e,
+                "no CA certificates on this system; using the ones built into kite"
+            );
+            client(false).expect("an HTTP client with kite's own CA certificates builds")
+        });
         Self {
             db,
             http,
@@ -152,6 +172,11 @@ mod tests {
     use axum::body::Body;
     use axum::http::{Request, StatusCode};
     use tower::ServiceExt;
+
+    #[test]
+    fn builds_a_client_without_the_systems_certificates() {
+        assert!(super::client(false).is_ok());
+    }
 
     #[tokio::test]
     async fn healthz_says_only_ok() {
