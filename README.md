@@ -91,6 +91,9 @@ after `items.keep_days`.
   many items go to the model in a day.
 - `off`: items stay unscored.
 
+`GET /api/scoring` shows the mode, how many items wait, today's count and how
+the last run went; `POST /api/scoring/run` scores now.
+
 ## MCP
 
 kite is an MCP server at `/mcp` (Streamable HTTP, stateless, POST only), so a

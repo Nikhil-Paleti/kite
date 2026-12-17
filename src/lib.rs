@@ -13,6 +13,7 @@ pub mod llm;
 pub mod mcp;
 pub mod quota;
 pub mod same_site;
+pub mod scorer;
 pub mod settings;
 pub mod slate;
 pub mod sources;
@@ -83,6 +84,7 @@ pub(crate) fn build(state: AppState, auth: auth::Auth, extra: Router<AppState>) 
         .merge(sources::routes())
         .merge(mcp::routes())
         .merge(ideas::routes())
+        .merge(scorer::routes())
         .merge(extra)
         .route_layer(axum::middleware::from_fn_with_state(
             auth.clone(),
