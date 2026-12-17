@@ -8,7 +8,6 @@
   import IdeasPage from './components/IdeasPage.svelte';
   import InterestsPage from './components/InterestsPage.svelte';
   import SettingsPage from './components/SettingsPage.svelte';
-  import SourcesPage from './components/SourcesPage.svelte';
   import KiteMark from './components/KiteMark.svelte';
   import Nav from './components/Nav.svelte';
   import { SignedOut } from './lib/api';
@@ -63,8 +62,6 @@
     <IdeasPage {counts} />
   {:else if router.route.page === 'interests'}
     <InterestsPage {counts} />
-  {:else if router.route.page === 'sources'}
-    <SourcesPage {counts} />
   {:else if router.route.page === 'settings'}
     <SettingsPage {counts} {router} section={router.route.section} />
   {:else if router.route.page === 'browse'}
@@ -96,7 +93,8 @@
           <span class="name">kite</span>
         </div>
       {/snippet}
-      <Nav {router} {counts} />
+      <Nav {router} {counts} part="places" />
+      {#snippet footer()}<Nav {router} {counts} part="settings" />{/snippet}
     </Sidebar>
     <main class="body">{@render screen()}</main>
   </div>

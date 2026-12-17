@@ -54,17 +54,19 @@ in kite's Settings:
 - `slate.url`: your slate's address.
 - `slate.token`: the token.
 
-Open **Manage interests** and press **Sync from slate**. Your Interests
+Press the pencil beside **Interests** in the sidebar, then **Sync from slate**. Your Interests
 show as blocks; press one to switch it off, and add any kite-only
 interests there too. The sidebar lists the ones switched on.
 
 ## 5. Add sources and watch terms
 
-On **Manage sources**, add what kite should read: any RSS or Atom feed
-(an arXiv listing like `https://rss.arxiv.org/rss/cs.LG`, a blog, a
-YouTube channel), the Hacker News front page or a Hacker News search for
-your watch terms, Hugging Face daily papers, or a YouTube search for your
-watch terms (needs `youtube.api_key`).
+In **Settings**, each kind of source has its own page (Hacker News,
+arXiv, Hugging Face, Blogs and feeds, YouTube) with its settings and an
+**Add source** button. kite reads any RSS or Atom feed (an arXiv listing
+like `https://rss.arxiv.org/rss/cs.LG`, a blog, a YouTube channel), the
+Hacker News front page or a Hacker News search for your watch terms,
+Hugging Face daily papers, or a YouTube search for your watch terms
+(needs `youtube.api_key`). The sidebar has a feed for each kind.
 Each source is for every interest or one, and reads on its own interval.
 
 On an interest's feed, **Watch terms** sets the words kite searches for

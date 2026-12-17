@@ -13,8 +13,11 @@ use crate::items::{self, Mark};
 use crate::{AppState, now_ms, settings};
 
 /// The views the app shows.
+const ARXIV: &str = "https://arxiv.org/";
+const YOUTUBE: &str = "https://youtube.com/";
+
 pub const VIEWS: &[&str] = &[
-    "today", "interest", "hn", "research", "youtube", "saved", "all",
+    "today", "interest", "hn", "arxiv", "hf", "blogs", "research", "youtube", "saved", "all",
 ];
 
 #[derive(Debug, Default, Deserialize)]
@@ -73,9 +76,20 @@ pub fn view(c: &Connection, q: &FeedQuery) -> Result<Vec<Value>, String> {
             );
         }
         "hn" => query.kinds = vec!["hn_front".into(), "hn_search".into()],
-        // HF papers and arXiv feeds both fold to arXiv addresses.
-        "research" => query.url_prefix = Some("https://arxiv.org/".into()),
-        "youtube" => query.url_prefix = Some("https://youtube.com/".into()),
+        // Hugging Face papers fold to arXiv addresses too, so each view goes
+        // by the kind of source that found the item first.
+        "arxiv" => {
+            query.kinds = vec!["rss".into()];
+            query.url_prefix = Some(ARXIV.into());
+        }
+        "hf" => query.kinds = vec!["hf_papers".into()],
+        "blogs" => {
+            query.kinds = vec!["rss".into()];
+            query.url_not = vec![ARXIV.into(), YOUTUBE.into()];
+        }
+        // Every paper, however found: kept for old links.
+        "research" => query.url_prefix = Some(ARXIV.into()),
+        "youtube" => query.url_prefix = Some(YOUTUBE.into()),
         "saved" => query.state = "saved".into(),
         "all" => {}
         other => {
@@ -216,12 +230,25 @@ mod tests {
     #[tokio::test]
     async fn views() {
         let app = app().await;
+        // A paper from an arXiv feed, filed nowhere, from two days ago.
+        app.state_db(|c| {
+            c.execute(
+                "INSERT INTO items (id, url, link, title, kind, found_at)
+                 VALUES (6, 'https://arxiv.org/abs/2401.2', 'a', 'a', 'rss', ?1)",
+                [crate::now_ms() - 48 * 3_600_000],
+            )
+            .unwrap();
+        })
+        .await;
         assert_eq!(
             ids(&app, "").await,
             [1, 2],
             "today: recent, at least 5, best first"
         );
-        assert_eq!(ids(&app, "?view=research").await, [1]);
+        assert_eq!(ids(&app, "?view=research").await, [6, 1]);
+        assert_eq!(ids(&app, "?view=arxiv").await, [6]);
+        assert_eq!(ids(&app, "?view=hf").await, [1]);
+        assert_eq!(ids(&app, "?view=blogs").await, [5, 4]);
         assert_eq!(ids(&app, "?view=youtube").await, [2]);
         assert_eq!(ids(&app, "?view=hn").await, [3]);
         assert_eq!(

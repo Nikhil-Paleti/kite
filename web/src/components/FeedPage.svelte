@@ -21,7 +21,9 @@
     saved: ['Saved', 'What you kept for later.'],
     all: ['All', 'Everything kite filed, newest first.'],
     hn: ['Hacker News', 'From the front page and your searches.'],
-    research: ['Research', 'Papers from arXiv and Hugging Face.'],
+    arxiv: ['arXiv', 'Papers from your arXiv feeds.'],
+    hf: ['Hugging Face', 'Daily papers people picked on Hugging Face.'],
+    blogs: ['Blogs', 'Posts from your blogs and feeds.'],
     youtube: ['YouTube', 'Videos from your channels and searches.'],
   };
 

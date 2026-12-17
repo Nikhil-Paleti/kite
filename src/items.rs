@@ -262,6 +262,8 @@ pub struct Query {
     /// Only items whose canonical address starts with this, like
     /// `https://arxiv.org/`.
     pub url_prefix: Option<String>,
+    /// No items whose canonical address starts with any of these.
+    pub url_not: Vec<String>,
     pub limit: i64,
 }
 
@@ -333,6 +335,14 @@ pub fn list(c: &Connection, q: &Query) -> rusqlite::Result<Vec<serde_json::Value
             &mut args,
             prefix.clone().into(),
             " AND substr(url, 1, length(?)) = ?",
+            &mut sql,
+        );
+    }
+    for prefix in &q.url_not {
+        arg(
+            &mut args,
+            prefix.clone().into(),
+            " AND substr(url, 1, length(?)) <> ?",
             &mut sql,
         );
     }

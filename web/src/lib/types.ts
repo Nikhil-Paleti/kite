@@ -46,7 +46,7 @@ export interface Counts {
   open_ideas: number;
 }
 
-export type View = 'today' | 'interest' | 'hn' | 'research' | 'youtube' | 'saved' | 'all';
+export type View = 'today' | 'interest' | 'hn' | 'arxiv' | 'hf' | 'blogs' | 'youtube' | 'saved' | 'all';
 
 /** An idea for something to do, made from a week of one interest's items. */
 export interface Idea {

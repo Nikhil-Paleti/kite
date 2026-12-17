@@ -9,22 +9,30 @@ export type Route =
   | { page: 'browse' }
   | { page: 'ideas' }
   | { page: 'interests' }
-  | { page: 'sources' }
   | { page: 'settings'; section?: string };
 
 const FEEDS: Record<string, Exclude<View, 'interest'>> = {
   '/': 'today',
   '/hn': 'hn',
-  '/research': 'research',
+  '/arxiv': 'arxiv',
+  '/hf': 'hf',
+  '/blogs': 'blogs',
   '/youtube': 'youtube',
   '/saved': 'saved',
   '/all': 'all',
 };
 
-const PAGES = ['browse', 'ideas', 'interests', 'sources', 'settings'] as const;
+const PAGES = ['browse', 'ideas', 'interests', 'settings'] as const;
+
+/** Addresses kite had before, and where they live now. */
+const MOVED: Record<string, Route> = {
+  '/research': { page: 'feed', view: 'arxiv' },
+  '/sources': { page: 'settings' },
+};
 
 /** The screen for an address. Anything kite doesn't know is Today. */
 export function parse(path: string): Route {
+  if (MOVED[path]) return MOVED[path];
   const feed = FEEDS[path];
   if (feed) return { page: 'feed', view: feed };
   const interest = /^\/i\/([^/]+)$/.exec(path)?.[1];
