@@ -160,6 +160,7 @@ pub async fn score_once(state: &AppState) -> anyhow::Result<Option<usize>> {
                             before: None,
                             since: None,
                             limit: per_request,
+                            ..Query::default()
                         };
                         let batch = items::list(c, &q)?;
                         let got = crate::quota::take(c, QUOTA, batch.len() as i64, cap)? as usize;

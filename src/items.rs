@@ -259,6 +259,9 @@ pub struct Query {
     pub before: Option<i64>,
     /// Only items found at or after this time (ms).
     pub since: Option<i64>,
+    /// Only items whose canonical address starts with this, like
+    /// `https://arxiv.org/`.
+    pub url_prefix: Option<String>,
     pub limit: i64,
 }
 
@@ -324,6 +327,14 @@ pub fn list(c: &Connection, q: &Query) -> rusqlite::Result<Vec<serde_json::Value
     }
     if let Some(since) = q.since {
         arg(&mut args, since.into(), " AND found_at >= ?", &mut sql);
+    }
+    if let Some(prefix) = &q.url_prefix {
+        arg(
+            &mut args,
+            prefix.clone().into(),
+            " AND substr(url, 1, length(?)) = ?",
+            &mut sql,
+        );
     }
     arg(
         &mut args,

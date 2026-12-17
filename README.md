@@ -97,6 +97,16 @@ the last run went; `POST /api/scoring/run` scores now. In endpoint mode kite
 also asks for up to `ideas.per_interest` ideas per interest every
 `ideas.every_days`; `POST /api/ideas/run` does it now.
 
+## App API
+
+- `GET /api/feed?view=` with `today` (the default: the last `feed.today_hours`,
+  scored at least `feed.min_score`, best first), `interest&interest=ID`, `hn`,
+  `research` (arXiv and Hugging Face papers), `youtube`, `saved` or `all`.
+  Page back with `before=ID`.
+- `GET /api/feed/counts`: unread per interest, saved, open ideas.
+- `GET` or `PATCH /api/items/{id}` with `read`, `saved`, `hidden` or
+  `feedback` (1, -1, 0).
+
 ## MCP
 
 kite is an MCP server at `/mcp` (Streamable HTTP, stateless, POST only), so a

@@ -104,6 +104,18 @@ pub const ALL: &[Setting] = &[
         about: "How many of an interest's best-scored items of the week the ideas run reads.",
     },
     Setting {
+        key: "feed.min_score",
+        kind: Kind::Int { min: 0, max: 10 },
+        default: "5",
+        about: "The lowest score (0 to 10) an item needs to show in Today. Unscored items show there only when scoring is off.",
+    },
+    Setting {
+        key: "feed.today_hours",
+        kind: Kind::Int { min: 1, max: 720 },
+        default: "24",
+        about: "How far back Today looks, in hours.",
+    },
+    Setting {
         key: "http.timeout_seconds",
         kind: Kind::Int { min: 1, max: 600 },
         default: "30",

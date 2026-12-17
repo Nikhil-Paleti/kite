@@ -5,6 +5,7 @@ pub mod canon;
 pub mod db;
 pub mod error;
 pub mod feed;
+pub mod feed_api;
 pub mod hf;
 pub mod hn;
 pub mod ideas;
@@ -87,6 +88,7 @@ pub(crate) fn build(state: AppState, auth: auth::Auth, extra: Router<AppState>) 
         .merge(ideas::routes())
         .merge(scorer::routes())
         .merge(ideas_job::routes())
+        .merge(feed_api::routes())
         .merge(extra)
         .route_layer(axum::middleware::from_fn_with_state(
             auth.clone(),

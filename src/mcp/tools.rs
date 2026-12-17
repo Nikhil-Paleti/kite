@@ -430,6 +430,7 @@ async fn list_items(state: &AppState, args: Value) -> ToolResult {
         before: int_arg(&args, "before")?,
         since: int_arg(&args, "since")?,
         limit: int_arg(&args, "limit")?.unwrap_or(50).clamp(1, 200),
+        ..items::Query::default()
     };
     let limit = q.limit;
     let found = state.db.call(move |c| Ok(items::list(c, &q)?)).await?;
