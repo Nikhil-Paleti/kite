@@ -84,7 +84,8 @@ after `items.keep_days`.
 `scoring.mode` says who scores and summarizes items:
 
 - `mcp` (the default): an agent you schedule, like an hourly Claude run, reads
-  `list_items` and writes `score_items` over the MCP server.
+  `list_items` and writes `score_items` over the MCP server, and makes the
+  week's ideas. [docs/scheduled-run.md](docs/scheduled-run.md) has the prompt.
 - `endpoint`: kite asks a model itself, at any OpenAI-compatible API. Set
   `scoring.endpoint_url` (like `https://api.example.com/v1`), `scoring.model`,
   and `scoring.endpoint_key` if it needs one. `scoring.daily_items` caps how
@@ -92,7 +93,9 @@ after `items.keep_days`.
 - `off`: items stay unscored.
 
 `GET /api/scoring` shows the mode, how many items wait, today's count and how
-the last run went; `POST /api/scoring/run` scores now.
+the last run went; `POST /api/scoring/run` scores now. In endpoint mode kite
+also asks for up to `ideas.per_interest` ideas per interest every
+`ideas.every_days`; `POST /api/ideas/run` does it now.
 
 ## MCP
 

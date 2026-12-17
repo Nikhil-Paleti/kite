@@ -86,6 +86,24 @@ pub const ALL: &[Setting] = &[
         about: "How many days back the ideas run looks, in days.",
     },
     Setting {
+        key: "ideas.every_days",
+        kind: Kind::Int { min: 1, max: 90 },
+        default: "7",
+        about: "For endpoint scoring: how often kite asks the model for ideas, in days.",
+    },
+    Setting {
+        key: "ideas.per_interest",
+        kind: Kind::Int { min: 0, max: 20 },
+        default: "3",
+        about: "For endpoint scoring: the most ideas kite asks for per interest each time. 0 asks for none.",
+    },
+    Setting {
+        key: "ideas.items_considered",
+        kind: Kind::Int { min: 1, max: 200 },
+        default: "30",
+        about: "How many of an interest's best-scored items of the week the ideas run reads.",
+    },
+    Setting {
         key: "http.timeout_seconds",
         kind: Kind::Int { min: 1, max: 600 },
         default: "30",

@@ -8,6 +8,7 @@ pub mod feed;
 pub mod hf;
 pub mod hn;
 pub mod ideas;
+pub mod ideas_job;
 pub mod items;
 pub mod llm;
 pub mod mcp;
@@ -85,6 +86,7 @@ pub(crate) fn build(state: AppState, auth: auth::Auth, extra: Router<AppState>) 
         .merge(mcp::routes())
         .merge(ideas::routes())
         .merge(scorer::routes())
+        .merge(ideas_job::routes())
         .merge(extra)
         .route_layer(axum::middleware::from_fn_with_state(
             auth.clone(),

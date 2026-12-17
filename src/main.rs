@@ -96,6 +96,7 @@ async fn main() -> anyhow::Result<()> {
     kite::slate::spawn(state.clone());
     kite::sources::spawn(state.clone());
     kite::scorer::spawn(state.clone());
+    kite::ideas_job::spawn(state.clone());
     let app = kite::app(state, auth);
 
     let listener = tokio::net::TcpListener::bind(args.addr)
