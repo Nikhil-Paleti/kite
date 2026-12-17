@@ -2,13 +2,13 @@
   // Settings, a page at a time: kite's own, slate, scoring and ideas, then
   // one page per kind of source with its settings and its sources. Changes
   // on any page are saved together, all or nothing.
-  import { Button, EmptyState, Icon, NavItem, NavSection, PageHeader, RelativeTime, SkeletonRows, Subhead, toast } from 'mica';
+  import { Accordion, Button, EmptyState, Icon, NavItem, NavSection, PageHeader, RelativeTime, SkeletonRows, Subhead, toast } from 'mica';
   import { MediaQuery } from 'svelte/reactivity';
   import { api, problem } from '../lib/api';
   import type { CountsStore } from '../lib/counts.svelte';
   import type { Router } from '../lib/router.svelte';
   import { href } from '../lib/route';
-  import { patchOf, type Draft } from '../lib/settings';
+  import { isAdvanced, patchOf, type Draft } from '../lib/settings';
   import { GENERAL, SOURCE_PAGES, pageById, sectionsOf, unplaced, type SettingsPage } from '../lib/settingsPages';
   import type { InterestsStatus, JobRun, ScoringStatus, Setting } from '../lib/types';
   import SettingField from './SettingField.svelte';
@@ -145,6 +145,11 @@
     mcp: 'A scheduled Claude run scores items over MCP',
     endpoint: 'kite scores items through the API you set below',
   };
+
+  // The APIs' addresses, which few people change, fold away under Advanced.
+  const advanced = $derived(
+    page && settings ? sectionsOf(page, settings).flatMap((g) => g.settings.filter((x) => isAdvanced(x.key))) : [],
+  );
 </script>
 
 {#snippet runLine(run: JobRun | null, never: string)}
@@ -254,11 +259,19 @@
           }}
         >
           {#each sectionsOf(page, settings) as g (g.title)}
-            <section class="group">
-              <Subhead title={g.title} />
-              {@render fields(g.settings)}
-            </section>
+            {@const shown = g.settings.filter((x) => !isAdvanced(x.key))}
+            {#if shown.length}
+              <section class="group">
+                <Subhead title={g.title} />
+                {@render fields(shown)}
+              </section>
+            {/if}
           {/each}
+          {#if advanced.length}
+            <Accordion class="advanced" items={[{ label: 'Advanced', value: 'advanced' }]} level={3}>
+              {#snippet content()}{@render fields(advanced)}{/snippet}
+            </Accordion>
+          {/if}
           {#if page.id === 'kite' && unplaced(settings).length}
             <section class="group">
               <Subhead title="Other" />

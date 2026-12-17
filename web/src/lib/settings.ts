@@ -3,10 +3,81 @@
 
 import type { Setting } from './types';
 
-/** A setting's name without its group: scoring.endpoint_url is "endpoint url". */
+/** Names people read, for the settings kite has today. */
+const LABELS: Record<string, string> = {
+  'slate.url': 'slate address',
+  'slate.token': 'Agent token',
+  'slate.sync_minutes': 'Read interests every',
+  'ideas.week_days': 'Look back',
+  'ideas.every_days': 'Ask for ideas every',
+  'ideas.per_interest': 'Ideas per interest',
+  'ideas.items_considered': 'Items read per interest',
+  'feed.min_score': 'Lowest score for Today',
+  'feed.today_hours': 'Today looks back',
+  'http.timeout_seconds': 'Give up on a site after',
+  'sources.default_minutes': 'Read a new source every',
+  'sources.max_backoff_minutes': 'Longest wait after failures',
+  'noise.blocked_domains': 'Blocked sites',
+  'noise.blocked_words': 'Blocked words',
+  'noise.hn_min_points': 'Fewest points',
+  'hn.api_url': 'Search API address',
+  'hn.results_per_search': 'Stories per search',
+  'hn.search_days': 'Search looks back',
+  'hf.api_url': 'API address',
+  'hf.papers_per_day': 'Papers per day',
+  'youtube.api_key': 'API key',
+  'youtube.api_url': 'API address',
+  'youtube.daily_calls': 'Searches per day',
+  'youtube.results_per_search': 'Videos per search',
+  'youtube.search_days': 'Search looks back',
+  'items.text_chars': 'Text kept per item',
+  'items.keep_days': 'Keep unsaved items for',
+  'scoring.mode': 'Who scores',
+  'scoring.endpoint_url': 'API address',
+  'scoring.endpoint_key': 'API key',
+  'scoring.model': 'Model',
+  'scoring.every_minutes': 'Score every',
+  'scoring.items_per_request': 'Items per request',
+  'scoring.daily_items': 'Most items scored a day',
+  'scoring.feedback_examples': 'Examples of your taste',
+};
+
+/** A setting's name: from the list above, else its key without its group. */
 export function label(key: string): string {
-  return key.split('.').slice(1).join('.').replace(/_/g, ' ') || key;
+  if (LABELS[key]) return LABELS[key];
+  const name = key.split('.').slice(1).join('.').replace(/_/g, ' ') || key;
+  return name.charAt(0).toUpperCase() + name.slice(1);
 }
+
+/** The unit a number setting counts in, from the end of its key. */
+export function unit(key: string): string | undefined {
+  const m = /_(minutes|hours|days|seconds|chars)$/.exec(key);
+  if (!m) return undefined;
+  return m[1] === 'chars' ? 'characters' : m[1];
+}
+
+/** Text settings that hold a list, separated by commas or new lines. */
+export function isList(key: string): boolean {
+  return key === 'noise.blocked_domains' || key === 'noise.blocked_words';
+}
+
+/** Settings few people change, shown under Advanced: the APIs' addresses. */
+export function isAdvanced(key: string): boolean {
+  return /\.api_url$/.test(key);
+}
+
+/** A list setting's items, the way kite reads them. */
+export function splitList(text: string): string[] {
+  return text
+    .split(/[,\n]/)
+    .map((t) => t.trim())
+    .filter(Boolean);
+}
+
+/** Readable names for the choices of a choice setting. */
+export const CHOICES: Record<string, Record<string, string>> = {
+  'scoring.mode': { off: 'Nobody (off)', mcp: 'An agent, over MCP', endpoint: 'An API endpoint' },
+};
 
 /**
  * What you typed: text for text, url, int and secret settings, true or

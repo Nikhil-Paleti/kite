@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { changed, label, patchOf } from './settings';
+import { changed, isAdvanced, isList, label, patchOf, splitList, unit } from './settings';
 import type { Setting } from './types';
 
 const S: Setting[] = [
@@ -11,8 +11,16 @@ const S: Setting[] = [
 ];
 
 describe('settings', () => {
-  it('names a setting without its group', () => {
-    expect(label('scoring.endpoint_url')).toBe('endpoint url');
+  it('names a setting plainly, with a fallback for new ones', () => {
+    expect(label('scoring.endpoint_url')).toBe('API address');
+    expect(label('feeds.new_thing')).toBe('New thing');
+    expect(unit('slate.sync_minutes')).toBe('minutes');
+    expect(unit('items.text_chars')).toBe('characters');
+    expect(unit('feed.min_score')).toBeUndefined();
+    expect(isList('noise.blocked_words')).toBe(true);
+    expect(isAdvanced('hn.api_url')).toBe(true);
+    expect(isAdvanced('slate.url')).toBe(false);
+    expect(splitList(' a.com,\nb.com, ,c')).toEqual(['a.com', 'b.com', 'c']);
   });
 
   it('sends only what changed, typed as kite wants it', () => {
