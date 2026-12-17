@@ -38,8 +38,8 @@ the UI kit my apps share. `npm run build` writes `web/dist`, which is
 embedded in the binary when it's built, so kite is still one file. A
 binary built without it answers every page with a 503 saying so.
 
-On a computer it's a sidebar of places (Today, Saved, each interest, each
-source) beside the feed. On a phone it's a tab bar, and it can be added to
+On a computer it's a sidebar of places (Today, Saved, Ideas, Interests,
+each source) beside the feed; each interest's feed opens from Interests. On a phone it's a tab bar, and it can be added to
 the Home Screen: it has a web app manifest and icons, and runs full screen.
 There is no offline mode; the feed needs the server.
 

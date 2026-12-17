@@ -1,7 +1,8 @@
 <script lang="ts">
-  // The places in kite, for the sidebar: the feeds, one per interest, one
-  // per kind of source, and Settings, which the sidebar keeps at its foot.
-  import { Button, Icon, NavItem, NavSection, type IconName } from 'mica';
+  // The places in kite, for the sidebar: the feeds, Ideas and Interests,
+  // one per kind of source, and Settings, which the sidebar keeps at its
+  // foot. Each interest's feed opens from the Interests page.
+  import { Icon, NavItem, NavSection, type IconName } from 'mica';
   import type { CountsStore } from '../lib/counts.svelte';
   import { same, type Route } from '../lib/route';
   import type { Router } from '../lib/router.svelte';
@@ -25,6 +26,7 @@
     { label: 'Saved', icon: 'bookmark', route: { page: 'feed', view: 'saved' } },
     { label: 'All', icon: 'inbox', route: { page: 'feed', view: 'all' } },
     { label: 'Ideas', icon: 'lightbulb', route: { page: 'ideas' } },
+    { label: 'Interests', icon: 'target', route: { page: 'interests' } },
   ];
   const SOURCES: { label: string; icon: IconName; route: Route }[] = [
     { label: 'Hacker News', icon: 'flame', route: { page: 'feed', view: 'hn' } },
@@ -33,7 +35,6 @@
     { label: 'Blogs', icon: 'link', route: { page: 'feed', view: 'blogs' } },
     { label: 'YouTube', icon: 'camera', route: { page: 'feed', view: 'youtube' } },
   ];
-  const MANAGE: Route = { page: 'interests' };
   const SETTINGS: Route = { page: 'settings' };
 
   function count(route: Route): number | undefined {
@@ -66,22 +67,6 @@
     {/each}
   </NavSection>
 
-  <NavSection title="Interests">
-    {#snippet action()}
-      <Button variant="ghost" size="sm" href={href(MANAGE)} onclick={go(MANAGE)} label="Manage interests">
-        {#snippet icon()}<Icon name="edit" />{/snippet}
-      </Button>
-    {/snippet}
-    {#each counts.current?.interests ?? [] as i (i.id)}
-      {@const route: Route = { page: 'feed', view: 'interest', interest: i.id }}
-      <NavItem label={i.name} href={href(route)} onclick={go(route)} active={same(router.route, route)} count={i.unread}>
-        {#snippet icon()}<Icon name="target" />{/snippet}
-      </NavItem>
-    {:else}
-      <li class="none">No interests switched on yet.</li>
-    {/each}
-  </NavSection>
-
   <NavSection title="Sources">
     {#each SOURCES as f (f.label)}
       <NavItem
@@ -103,12 +88,3 @@
     </NavItem>
   </NavSection>
 {/if}
-
-<style>
-  .none {
-    list-style: none;
-    padding: var(--mica-space-1) var(--mica-space-2);
-    color: var(--mica-text-3);
-    font-size: var(--mica-font-size-sm);
-  }
-</style>

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The phone's list of places: interests, then sources. On a computer the
+  // The phone's list of places: the feeds, Ideas and Interests, then sources. On a computer the
   // sidebar does this.
   import { PageHeader } from 'mica';
   import type { CountsStore } from '../lib/counts.svelte';
