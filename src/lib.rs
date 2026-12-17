@@ -7,6 +7,7 @@ pub mod error;
 pub mod feed;
 pub mod hf;
 pub mod hn;
+pub mod ideas;
 pub mod items;
 pub mod mcp;
 pub mod same_site;
@@ -79,6 +80,7 @@ pub(crate) fn build(state: AppState, auth: auth::Auth, extra: Router<AppState>) 
         .merge(watch::routes())
         .merge(sources::routes())
         .merge(mcp::routes())
+        .merge(ideas::routes())
         .merge(extra)
         .route_layer(axum::middleware::from_fn_with_state(
             auth.clone(),

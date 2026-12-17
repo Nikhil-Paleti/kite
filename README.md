@@ -93,6 +93,14 @@ read tools.
 | `get_item` | One item in full |
 | `score_items` | Saves 0-10 scores with a summary and why, per item and interest, up to 100 at a time; records who scored |
 | `mark_item` | Read, saved, hidden, thumbs up or down |
+| `week_items` | An interest's best-scored items from the last `ideas.week_days` days |
+| `save_ideas` | Saves ideas drawn from those items |
+| `list_ideas` | Open, sent or set-aside ideas |
+| `send_idea` | Sends an idea to slate as a task (needs `slate.write_token`) |
+
+Ideas also show at `GET /api/ideas`, and `POST /api/ideas/{id}/send` or
+`/dismiss` acts on one. A sent idea lands in `slate.ideas_space`, or the
+interest's first space when that's empty.
 
 ## Login
 

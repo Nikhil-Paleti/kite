@@ -68,6 +68,24 @@ pub const ALL: &[Setting] = &[
         about: "How often kite reads your interests from slate, in minutes.",
     },
     Setting {
+        key: "slate.write_token",
+        kind: Kind::Secret,
+        default: r#""""#,
+        about: "A read-write agent token for slate, used only to send an idea to slate as a task. Empty: ideas stay in kite.",
+    },
+    Setting {
+        key: "slate.ideas_space",
+        kind: Kind::Text,
+        default: r#""""#,
+        about: "The slate space key ideas go to as tasks, like PER. Empty: the interest's first space.",
+    },
+    Setting {
+        key: "ideas.week_days",
+        kind: Kind::Int { min: 1, max: 90 },
+        default: "7",
+        about: "How many days back the ideas run looks, in days.",
+    },
+    Setting {
         key: "http.timeout_seconds",
         kind: Kind::Int { min: 1, max: 600 },
         default: "30",

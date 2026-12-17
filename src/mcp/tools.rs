@@ -91,6 +91,42 @@ pub const TOOLS: &[Tool] = &[
         schema: mark_item_schema,
         writes: true,
     },
+    Tool {
+        name: "week_items",
+        title: "Read the week",
+        description: "Lists an interest's scored items from the last ideas.week_days days \
+        (or days, if given), best score first, with summary, why, and whether the owner \
+        saved or gave a thumbs to each. Read this before save_ideas.",
+        schema: week_items_schema,
+        writes: false,
+    },
+    Tool {
+        name: "save_ideas",
+        title: "Save ideas",
+        description: "Saves ideas, all or none, up to 20 at a time: things the owner could \
+        do, build, read or try, drawn from a week of items under one interest. Each idea: \
+        interest (id), title (a short line, like a task title), body (a few sentences on \
+        what and why, in terms of why the owner cares) and items (the ids it draws on). \
+        Ideas stay in kite until the owner sends one to slate.",
+        schema: save_ideas_schema,
+        writes: true,
+    },
+    Tool {
+        name: "list_ideas",
+        title: "List ideas",
+        description: "Lists ideas newest first. state: open (default), sent, dismissed or \
+        all. Check the open ones before saving more, so you don't repeat one.",
+        schema: list_ideas_schema,
+        writes: false,
+    },
+    Tool {
+        name: "send_idea",
+        title: "Send an idea to slate",
+        description: "Sends an idea to slate as a task tied to its interest. Only do this \
+        when the owner asks.",
+        schema: get_item_schema,
+        writes: true,
+    },
 ];
 
 fn no_args() -> Value {
@@ -165,6 +201,59 @@ fn mark_item_schema() -> Value {
     })
 }
 
+/// The most ideas one call saves.
+const IDEAS_PER_CALL: usize = 20;
+
+fn week_items_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "interest": { "type": "string" },
+            "days": { "type": "integer", "minimum": 1, "maximum": 90 },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 200 },
+        },
+        "required": ["interest"],
+        "additionalProperties": false,
+    })
+}
+
+fn save_ideas_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "ideas": {
+                "type": "array",
+                "maxItems": IDEAS_PER_CALL,
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "interest": { "type": "string" },
+                        "title": { "type": "string", "maxLength": crate::ideas::TITLE_MAX },
+                        "body": { "type": "string" },
+                        "items": { "type": "array", "items": { "type": "integer" } },
+                    },
+                    "required": ["interest", "title"],
+                    "additionalProperties": false,
+                },
+            },
+        },
+        "required": ["ideas"],
+        "additionalProperties": false,
+    })
+}
+
+fn list_ideas_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "state": { "type": "string", "enum": crate::ideas::STATES },
+            "interest": { "type": "string" },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 200 },
+        },
+        "additionalProperties": false,
+    })
+}
+
 pub fn list() -> Vec<Value> {
     TOOLS
         .iter()
@@ -178,7 +267,7 @@ pub fn list() -> Vec<Value> {
                     "title": t.title,
                     "readOnlyHint": !t.writes,
                     "destructiveHint": false,
-                    "openWorldHint": false,
+                    "openWorldHint": t.name == "send_idea",
                 },
             })
         })
@@ -252,6 +341,10 @@ async fn run(state: &AppState, caller: &Caller, name: &str, args: Value) -> Tool
     match name {
         "score_items" => score_items(state, caller, args).await,
         "mark_item" => mark_item(state, args).await,
+        "week_items" => week_items(state, args).await,
+        "save_ideas" => save_ideas(state, caller, args).await,
+        "list_ideas" => list_ideas(state, args).await,
+        "send_idea" => send_idea(state, args).await,
         "list_interests" => list_interests(state).await,
         "list_items" => list_items(state, args).await,
         "get_item" => get_item(state, args).await,
@@ -387,6 +480,68 @@ async fn mark_item(state: &AppState, mut args: Value) -> ToolResult {
         .call(move |c| items::mark(c, id, &m, now))
         .await?
         .ok_or_else(|| ToolError(format!("kite has no item {id}")))
+}
+
+async fn week_items(state: &AppState, args: Value) -> ToolResult {
+    let interest = str_arg(&args, "interest")?
+        .ok_or_else(|| ToolError("week_items needs interest".into()))?
+        .to_owned();
+    let days = int_arg(&args, "days")?;
+    let limit = int_arg(&args, "limit")?.unwrap_or(50).clamp(1, 200);
+    let now = crate::now_ms();
+    Ok(state
+        .db
+        .call(move |c| {
+            let days = match days {
+                Some(d) => d.clamp(1, 90),
+                None => crate::settings::int(c, "ideas.week_days")?,
+            };
+            let since = now - days * 86_400_000;
+            let found = crate::ideas::week(c, &interest, since, limit)?;
+            Ok(json!({ "interest": interest, "days": days, "items": found }))
+        })
+        .await?)
+}
+
+async fn save_ideas(state: &AppState, caller: &Caller, args: Value) -> ToolResult {
+    let ideas: Vec<crate::ideas::NewIdea> = serde_json::from_value(args["ideas"].clone())
+        .map_err(|e| ToolError(format!("ideas: {e}")))?;
+    if ideas.len() > IDEAS_PER_CALL {
+        return Err(ToolError(format!(
+            "send {IDEAS_PER_CALL} ideas at most per call"
+        )));
+    }
+    let by = scorer(caller);
+    let now = crate::now_ms();
+    let ids = state
+        .db
+        .call(move |c| crate::ideas::save(c, &ideas, &by, now))
+        .await?;
+    Ok(json!({ "saved": ids }))
+}
+
+async fn list_ideas(state: &AppState, args: Value) -> ToolResult {
+    let which = str_arg(&args, "state")?.unwrap_or("open").to_owned();
+    if !crate::ideas::STATES.contains(&which.as_str()) {
+        return Err(ToolError(format!(
+            "state takes one of: {}",
+            crate::ideas::STATES.join(", ")
+        )));
+    }
+    let interest = str_arg(&args, "interest")?.map(str::to_owned);
+    let limit = int_arg(&args, "limit")?.unwrap_or(50).clamp(1, 200);
+    Ok(state
+        .db
+        .call(move |c| {
+            let ideas = crate::ideas::list(c, interest.as_deref(), &which, limit)?;
+            Ok(json!({ "ideas": ideas }))
+        })
+        .await?)
+}
+
+async fn send_idea(state: &AppState, args: Value) -> ToolResult {
+    let id = int_arg(&args, "id")?.ok_or_else(|| ToolError("send_idea needs id".into()))?;
+    Ok(crate::ideas::send(state, id).await?)
 }
 
 #[cfg(test)]
@@ -544,5 +699,32 @@ mod tests {
         );
         let (err, _) = tool(&app, "mark_item", json!({ "id": 999, "read": true })).await;
         assert!(err);
+    }
+
+    #[tokio::test]
+    async fn turns_a_week_into_ideas() {
+        let app = app_with_items().await;
+        let (_, got) = tool(&app, "list_items", json!({ "interest": "rust" })).await;
+        let id = got["items"][0]["id"].as_i64().unwrap();
+        app.state_db(move |c| {
+            c.execute("UPDATE items SET found_at = ?1", [crate::now_ms()])
+                .unwrap();
+        })
+        .await;
+        tool(&app, "score_items", json!({ "scores": [{ "item": id, "interest": "rust", "score": 9, "summary": "Out now." }] })).await;
+        let (err, got) = tool(&app, "week_items", json!({ "interest": "rust" })).await;
+        assert!(!err, "{got}");
+        assert_eq!(got["days"], 7);
+        assert_eq!(got["items"][0]["summary"], "Out now.");
+        let idea = json!({ "ideas": [{ "interest": "rust", "title": "Move kite to the new edition", "body": "It is out.", "items": [id] }] });
+        let (err, got) = tool(&app, "save_ideas", idea).await;
+        assert!(!err, "{got}");
+        let (_, got) = tool(&app, "list_ideas", json!({})).await;
+        assert_eq!(got["ideas"][0]["title"], "Move kite to the new edition");
+        assert_eq!(got["ideas"][0]["made_by"], "dev");
+        let idea_id = got["ideas"][0]["id"].clone();
+        let (err, got) = tool(&app, "send_idea", json!({ "id": idea_id })).await;
+        assert!(err);
+        assert_eq!(got, "set slate.url to send ideas to slate");
     }
 }
