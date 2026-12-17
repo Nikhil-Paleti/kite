@@ -6,7 +6,7 @@ const S: Setting[] = [
   { key: 'scoring.mode', about: '', kind: 'choice', value: 'mcp', default: 'mcp', options: ['off', 'mcp', 'endpoint'] },
   { key: 'scoring.endpoint_key', about: '', kind: 'secret', set: false },
   { key: 'feed.min_score', about: '', kind: 'int', value: 5, default: 5, min: 0, max: 10 },
-  { key: 'slate.url', about: '', kind: 'url', value: '', default: '' },
+  { key: 'scoring.endpoint_url', about: '', kind: 'url', value: '', default: '' },
   { key: 'zz.new', about: '', kind: 'bool', value: false, default: false },
 ];
 
@@ -14,12 +14,12 @@ describe('settings', () => {
   it('names a setting plainly, with a fallback for new ones', () => {
     expect(label('scoring.endpoint_url')).toBe('API address');
     expect(label('feeds.new_thing')).toBe('New thing');
-    expect(unit('slate.sync_minutes')).toBe('minutes');
+    expect(unit('sources.default_minutes')).toBe('minutes');
     expect(unit('items.text_chars')).toBe('characters');
     expect(unit('feed.min_score')).toBeUndefined();
     expect(isList('noise.blocked_words')).toBe(true);
     expect(isAdvanced('hn.api_url')).toBe(true);
-    expect(isAdvanced('slate.url')).toBe(false);
+    expect(isAdvanced('scoring.endpoint_url')).toBe(false);
     expect(splitList(' a.com,\nb.com, ,c')).toEqual(['a.com', 'b.com', 'c']);
   });
 
@@ -29,12 +29,12 @@ describe('settings', () => {
         'scoring.mode': 'endpoint',
         'scoring.endpoint_key': '',
         'feed.min_score': ' 7 ',
-        'slate.url': '',
+        'scoring.endpoint_url': '',
         'zz.new': true,
       }),
     ).toEqual({ body: { 'scoring.mode': 'endpoint', 'feed.min_score': 7, 'zz.new': true } });
-    expect(patchOf(S, { 'scoring.endpoint_key': 'k-1', 'slate.url': null })).toEqual({
-      body: { 'scoring.endpoint_key': 'k-1', 'slate.url': null },
+    expect(patchOf(S, { 'scoring.endpoint_key': 'k-1', 'scoring.endpoint_url': null })).toEqual({
+      body: { 'scoring.endpoint_key': 'k-1', 'scoring.endpoint_url': null },
     });
   });
 

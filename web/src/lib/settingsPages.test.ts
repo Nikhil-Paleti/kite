@@ -3,7 +3,7 @@ import { PAGES, pageById, sectionsOf, unplaced } from './settingsPages';
 import type { Setting, Source } from './types';
 
 // kite's settings as of this change, so a page losing one shows here.
-const KEYS = `slate.url slate.token slate.sync_minutes ideas.week_days ideas.every_days
+const KEYS = `ideas.week_days ideas.every_days
 ideas.per_interest ideas.items_considered feed.min_score feed.today_hours http.timeout_seconds
 sources.default_minutes sources.max_backoff_minutes noise.blocked_domains noise.blocked_words
 noise.hn_min_points hn.api_url hn.results_per_search hn.search_days hf.api_url hf.papers_per_day

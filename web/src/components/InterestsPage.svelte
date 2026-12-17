@@ -1,8 +1,7 @@
 <script lang="ts">
-  // Every interest kite knows, from slate and added here, as a grid of
-  // blocks. A block that's on is lit; press it to switch it off and it goes
+  // Every interest you keep in kite, as a grid of blocks. A block that's on is lit; press it to switch it off and it goes
   // grey. kite fetches, scores and makes ideas only for the ones on.
-  import { Button, Card, EmptyState, Icon, PageHeader, RelativeTime, SkeletonRows, toast } from 'mica';
+  import { Button, Card, EmptyState, Icon, PageHeader, SkeletonRows, toast } from 'mica';
   import { api, problem } from '../lib/api';
   import type { CountsStore } from '../lib/counts.svelte';
   import type { Interest, InterestsStatus } from '../lib/types';
@@ -12,7 +11,6 @@
 
   let data = $state<InterestsStatus | null>(null);
   let error = $state<string | null>(null);
-  let syncing = $state(false);
   let editing = $state<Interest | null>(null);
   let dialog = $state(false);
 
@@ -45,20 +43,6 @@
     }
   }
 
-  async function sync() {
-    syncing = true;
-    try {
-      data = await api.syncInterests();
-      void counts.load();
-      const s = data.sync;
-      if (s && !s.ok) toast(`slate: ${s.message}`, { tone: 'problem' });
-    } catch (e) {
-      toast(`Couldn't sync: ${problem(e)}`, { tone: 'problem' });
-    } finally {
-      syncing = false;
-    }
-  }
-
   function edit(i: Interest | null) {
     editing = i;
     dialog = true;
@@ -74,10 +58,6 @@
     description="kite reads, scores and makes ideas only for the interests that are on. Press one to switch it."
   >
     {#snippet actions()}
-      <Button loading={syncing} onclick={() => void sync()}>
-        {#snippet icon()}<Icon name="refresh" />{/snippet}
-        Sync from slate
-      </Button>
       <Button variant="primary" onclick={() => edit(null)} disabled={!data}>
         {#snippet icon()}<Icon name="plus" />{/snippet}
         Add interest
@@ -94,7 +74,7 @@
   {:else if data.interests.length === 0}
     <EmptyState
       title="No interests yet"
-      description="Sync from slate to bring yours in, or add one here."
+      description="Add the things you follow, and why each matters to you."
     >
       {#snippet icon()}<Icon name="target" size="lg" />{/snippet}
       {#snippet action()}<Button variant="primary" onclick={() => edit(null)}>Add interest</Button>{/snippet}
@@ -102,11 +82,6 @@
   {:else}
     <p class="summary">
       {onCount} of {data.interests.length} on
-      {#if data.sync}
-        <span aria-hidden="true">·</span>
-        {data.sync.ok ? 'synced from slate' : 'slate sync failed'}
-        <RelativeTime value={data.sync.at} />
-      {/if}
     </p>
     <ul class="grid">
       {#each data.interests as i (i.id)}
@@ -120,16 +95,11 @@
         >
           <div class="top" class:dim={!i.on}>
             <span class="name">{i.name}</span>
-            {#if i.from === 'kite'}
-              <Button variant="ghost" size="sm" label="Change {i.name}" onclick={() => edit(i)}>
-                {#snippet icon()}<Icon name="edit" size="sm" />{/snippet}
-              </Button>
-            {/if}
+            <Button variant="ghost" size="sm" label="Change {i.name}" onclick={() => edit(i)}>
+              {#snippet icon()}<Icon name="edit" size="sm" />{/snippet}
+            </Button>
           </div>
-          <span class="from" class:dim={!i.on}>
-            {i.from === 'slate' ? 'From slate' : 'Added in kite'}{#if i.from === 'slate' && i.state !== 'active'}
-              · {i.state}{/if}
-          </span>
+          {#if i.why}<span class="from" class:dim={!i.on}>{i.why}</span>{/if}
         </Card>
       {/each}
     </ul>

@@ -52,7 +52,7 @@
 <Dialog
   bind:open
   title="Watch terms for {name}"
-  description="Words kite searches for and looks for in new items. Your interests stay in slate; these stay in kite."
+  description="Words kite searches for and looks for in new items."
   onsubmit={save}
 >
   <TagField

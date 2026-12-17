@@ -1,4 +1,4 @@
-// The settings screen's pages: kite's own settings, slate, scoring and
+// The settings screen's pages: kite's own settings, scoring and
 // ideas, then one page per kind of source, each with its settings and the
 // sources of that kind.
 
@@ -41,13 +41,6 @@ export const GENERAL: SettingsPage[] = [
       { title: 'Items', keys: prefix('items') },
       { title: 'Network', keys: prefix('http') },
     ],
-  },
-  {
-    id: 'slate',
-    title: 'slate',
-    icon: 'checklist',
-    about: 'Where kite reads your interests from. kite only reads slate.',
-    sections: [{ title: 'Connection', keys: prefix('slate') }],
   },
   {
     id: 'scoring',

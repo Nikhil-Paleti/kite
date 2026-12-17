@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Settings, a page at a time: kite's own, slate, scoring and ideas, then
+  // Settings, a page at a time: kite's own, scoring and ideas, then
   // one page per kind of source with its settings and its sources. Changes
   // on any page are saved together, all or nothing.
   import { Accordion, Button, EmptyState, Icon, NavItem, NavSection, PageHeader, RelativeTime, SkeletonRows, Subhead, toast } from 'mica';
@@ -10,7 +10,7 @@
   import { href } from '../lib/route';
   import { isAdvanced, patchOf, type Draft } from '../lib/settings';
   import { GENERAL, SOURCE_PAGES, pageById, sectionsOf, unplaced, type SettingsPage } from '../lib/settingsPages';
-  import type { InterestsStatus, JobRun, ScoringStatus, Setting } from '../lib/types';
+  import type { JobRun, ScoringStatus, Setting } from '../lib/types';
   import SettingField from './SettingField.svelte';
   import SourceList from './SourceList.svelte';
 
@@ -27,8 +27,7 @@
   let resets = $state<Record<string, true>>({});
   let saving = $state(false);
   let scoring = $state<ScoringStatus | null>(null);
-  let sync = $state<InterestsStatus | null>(null);
-  let busy = $state<'score' | 'sync' | null>(null);
+  let busy = $state<'score' | null>(null);
 
   function fill(list: Setting[]) {
     settings = list;
@@ -56,9 +55,8 @@
   void load();
 
   async function status() {
-    // Either can fail on its own (no slate yet); the settings still show.
+    // It can fail on its own; the settings still show.
     api.scoring().then((s) => (scoring = s), () => (scoring = null));
-    api.interests().then((s) => (sync = s), () => (sync = null));
   }
 
   const draft = $derived.by((): Draft => {
@@ -116,19 +114,6 @@
       void counts.load();
     } catch (e) {
       toast(`Couldn't score: ${problem(e)}`, { tone: 'problem' });
-    } finally {
-      busy = null;
-    }
-  }
-
-  async function syncNow() {
-    busy = 'sync';
-    try {
-      sync = await api.syncInterests();
-      say('slate sync', sync.sync);
-      void counts.load();
-    } catch (e) {
-      toast(`Couldn't sync: ${problem(e)}`, { tone: 'problem' });
     } finally {
       busy = null;
     }
@@ -214,22 +199,7 @@
         {#snippet actions()}{@render saveActions()}{/snippet}
       </PageHeader>
 
-      {#if page.id === 'slate'}
-        <Subhead title="Interests">
-          {#snippet actions()}
-            <Button size="sm" loading={busy === 'sync'} onclick={() => void syncNow()}>Sync now</Button>
-          {/snippet}
-        </Subhead>
-        {#if sync}
-          <p class="meta">
-            {sync.interests.length} interests, {sync.interests.filter((i) => i.on).length} on.
-            <a href={href({ page: 'interests' })} onclick={router.link({ page: 'interests' })}>Manage interests</a>
-          </p>
-          {@render runLine(sync.sync, 'Not synced yet')}
-        {:else}
-          <p class="meta">Set slate's address and token below to read your interests.</p>
-        {/if}
-      {:else if page.id === 'scoring'}
+      {#if page.id === 'scoring'}
         <Subhead title="Now">
           {#snippet actions()}
             {#if scoring?.mode === 'endpoint'}
@@ -329,9 +299,6 @@
     margin: 0 0 var(--mica-space-1);
     color: var(--mica-text-3);
     font-size: var(--mica-font-size-sm);
-  }
-  .meta a {
-    color: var(--mica-accent-text);
   }
   .status {
     margin-bottom: var(--mica-space-4);

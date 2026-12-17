@@ -158,19 +158,14 @@ export class Api {
     return this.json('/api/interests', { method: 'POST', body });
   }
 
-  /** Switches an interest on or off; for one added in kite, also its name or why. */
+  /** Switches an interest on or off, or changes its name or why. */
   changeInterest(id: string, body: { on?: boolean; name?: string; why?: string }): Promise<Interest> {
     return this.json(`/api/interests/${encodeURIComponent(id)}`, { method: 'PATCH', body });
   }
 
-  /** Removes an interest added in kite. */
+  /** Removes an interest; its items stay. */
   async removeInterest(id: string): Promise<void> {
     await this.json(`/api/interests/${encodeURIComponent(id)}`, { method: 'DELETE' });
-  }
-
-  /** Reads interests from slate now. */
-  syncInterests(): Promise<InterestsStatus> {
-    return this.json('/api/interests/sync', { method: 'POST' });
   }
 
   /** Replaces an interest's watch terms; returns them as kite kept them. */

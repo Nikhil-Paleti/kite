@@ -1,6 +1,5 @@
 <script lang="ts">
-  // Adding an interest in kite, or changing or removing one added here.
-  // Interests from slate are changed in slate.
+  // Adding an interest, or changing or removing one.
   import { Button, Dialog, TextField } from 'mica';
   import { api, problem } from '../lib/api';
   import type { Interest } from '../lib/types';
@@ -70,7 +69,6 @@
 <Dialog
   bind:open
   title={interest ? 'Change interest' : 'Add an interest'}
-  description="It lives in kite only; slate doesn't see it."
   onsubmit={save}
 >
   <div class="fields">

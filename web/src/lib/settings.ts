@@ -5,9 +5,6 @@ import type { Setting } from './types';
 
 /** Names people read, for the settings kite has today. */
 const LABELS: Record<string, string> = {
-  'slate.url': 'slate address',
-  'slate.token': 'Agent token',
-  'slate.sync_minutes': 'Read interests every',
   'ideas.week_days': 'Look back',
   'ideas.every_days': 'Ask for ideas every',
   'ideas.per_interest': 'Ideas per interest',
