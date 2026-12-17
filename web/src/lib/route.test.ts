@@ -14,6 +14,7 @@ describe('routes', () => {
       { page: 'browse' },
       { page: 'ideas' },
       { page: 'sources' },
+      { page: 'settings' },
     ];
     for (const r of routes) expect(parse(href(r))).toEqual(r);
   });

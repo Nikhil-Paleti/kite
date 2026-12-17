@@ -100,3 +100,24 @@ export interface SourcesList {
   kinds: SourceKind[];
   youtube_calls_today: number;
 }
+
+/** One setting as kite lists it. Secrets say only whether they are set. */
+export type Setting = { key: string; about: string } & (
+  | { kind: 'text' | 'url'; value: string; default: string }
+  | { kind: 'int'; value: number; default: number; min: number; max: number }
+  | { kind: 'bool'; value: boolean; default: boolean }
+  | { kind: 'choice'; value: string; default: string; options: string[] }
+  | { kind: 'secret'; set: boolean }
+);
+
+export interface ScoringStatus {
+  mode: string;
+  unscored: number;
+  items_today: number;
+  last_run: JobRun | null;
+}
+
+export interface InterestsStatus {
+  interests: { id: string; name: string; state: string; watch_terms: string[] }[];
+  sync: JobRun | null;
+}

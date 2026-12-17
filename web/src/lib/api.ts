@@ -4,7 +4,19 @@
 // and the app treats both as signed out.
 
 import type { Mark } from './marks';
-import type { Counts, Idea, IdeaState, Item, JobRun, Source, SourcesList, View } from './types';
+import type {
+  Counts,
+  Idea,
+  IdeaState,
+  InterestsStatus,
+  Item,
+  JobRun,
+  ScoringStatus,
+  Setting,
+  Source,
+  SourcesList,
+  View,
+} from './types';
 
 export class SignedOut extends Error {
   constructor() {
@@ -121,6 +133,33 @@ export class Api {
   /** Reads a source now; returns it with how the read went. */
   runSource(id: number): Promise<Source> {
     return this.json(`/api/sources/${id}/run`, { method: 'POST' });
+  }
+
+  async settings(): Promise<Setting[]> {
+    return (await this.json<{ settings: Setting[] }>('/api/settings')).settings;
+  }
+
+  /** Changes several settings at once, all or nothing; returns them all. */
+  async changeSettings(body: Record<string, unknown>): Promise<Setting[]> {
+    return (await this.json<{ settings: Setting[] }>('/api/settings', { method: 'PATCH', body })).settings;
+  }
+
+  scoring(): Promise<ScoringStatus> {
+    return this.json('/api/scoring');
+  }
+
+  /** Scores a batch now (only when kite scores through an API). */
+  scoreNow(): Promise<{ last_run: JobRun | null }> {
+    return this.json('/api/scoring/run', { method: 'POST' });
+  }
+
+  interests(): Promise<InterestsStatus> {
+    return this.json('/api/interests');
+  }
+
+  /** Reads interests from slate now. */
+  syncInterests(): Promise<InterestsStatus> {
+    return this.json('/api/interests/sync', { method: 'POST' });
   }
 
   counts(): Promise<Counts> {
