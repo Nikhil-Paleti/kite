@@ -6,7 +6,7 @@
   import { best, source, summary, thumbnail } from '../lib/format';
   import type { Item } from '../lib/types';
 
-  let { item, actions }: { item: Item; actions?: Snippet } = $props();
+  let { item, actions, onopen }: { item: Item; actions?: Snippet; onopen?: () => void } = $props();
 
   const picture = $derived(thumbnail(item));
   const score = $derived(best(item));
@@ -15,12 +15,12 @@
 
 <article class="item" class:read={item.read}>
   {#if picture}
-    <a class="pic" href={item.link || item.url} target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true">
+    <a class="pic" href={item.link || item.url} target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true" onclick={onopen}>
       <MediaThumbnail src={picture} alt="" ratio="16 / 9" />
     </a>
   {/if}
   <div class="main">
-    <a class="title" href={item.link || item.url} target="_blank" rel="noopener noreferrer">{item.title}</a>
+    <a class="title" href={item.link || item.url} target="_blank" rel="noopener noreferrer" onclick={onopen}>{item.title}</a>
     <p class="meta">
       <span>{source(item)}</span>
       <span aria-hidden="true">·</span>

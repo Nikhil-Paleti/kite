@@ -1,11 +1,13 @@
 <script lang="ts">
   // A feed: Today, one interest, a source, or what you saved. Pages of 30,
   // older ones on "Show more".
-  import { Button, EmptyState, Icon, PageHeader, SkeletonRows } from 'mica';
+  import { Button, EmptyState, Icon, PageHeader, SkeletonRows, toast } from 'mica';
   import { api, problem } from '../lib/api';
+  import { applyMark, belongs, undoOf, type Mark } from '../lib/marks';
   import type { CountsStore } from '../lib/counts.svelte';
   import type { Route } from '../lib/route';
   import type { Item } from '../lib/types';
+  import ItemActions from './ItemActions.svelte';
   import ItemRow from './ItemRow.svelte';
 
   type Feed = Extract<Route, { page: 'feed' }>;
@@ -54,6 +56,42 @@
     }
   }
 
+  /** Shows the mark at once, sends it, and puts the item back if kite says no. */
+  async function act(item: Item, mark: Mark, words?: string) {
+    const before = item;
+    const at = items.findIndex((i) => i.id === item.id);
+    const after = applyMark(item, mark);
+    if (belongs(route.view, after)) items[at] = after;
+    else items.splice(at, 1);
+    try {
+      const kept = await api.mark(item.id, mark);
+      const now = items.findIndex((i) => i.id === item.id);
+      if (now >= 0) items[now] = kept;
+      void counts.load();
+      if (words) toast(words, { action: { label: 'Undo', run: () => void undo(before, mark, at) } });
+    } catch (e) {
+      put(before, at);
+      toast(`Couldn't change that: ${problem(e)}`, { tone: 'problem' });
+    }
+  }
+
+  async function undo(before: Item, mark: Mark, at: number) {
+    try {
+      const kept = await api.mark(before.id, undoOf(before, mark));
+      put(kept, at);
+      void counts.load();
+    } catch (e) {
+      toast(`Couldn't undo that: ${problem(e)}`, { tone: 'problem' });
+    }
+  }
+
+  /** Puts an item back where it was, or replaces it if it's still there. */
+  function put(item: Item, at: number) {
+    const now = items.findIndex((i) => i.id === item.id);
+    if (now >= 0) items[now] = item;
+    else if (belongs(route.view, item)) items.splice(Math.min(at, items.length), 0, item);
+  }
+
   $effect(() => {
     void route;
     items = [];
@@ -88,7 +126,11 @@
   {:else}
     <div class="list">
       {#each items as item (item.id)}
-        <ItemRow {item} />
+        <ItemRow {item} onopen={() => !item.read && void act(item, { read: true })}>
+          {#snippet actions()}
+            <ItemActions {item} onmark={(mark, words) => void act(item, mark, words)} />
+          {/snippet}
+        </ItemRow>
       {/each}
     </div>
     {#if more}

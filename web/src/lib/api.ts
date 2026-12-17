@@ -3,6 +3,7 @@
 // ended or revoked) the answer is a 401 or a redirect to its sign-in page,
 // and the app treats both as signed out.
 
+import type { Mark } from './marks';
 import type { Counts, Item, View } from './types';
 
 export class SignedOut extends Error {
@@ -74,6 +75,11 @@ export class Api {
     if (q.limit !== undefined) params.set('limit', String(q.limit));
     const body = await this.json<{ items: Item[] }>(`/api/feed?${params}`);
     return body.items;
+  }
+
+  /** Marks an item read, saved, hidden or thumbed; returns it as it now stands. */
+  mark(id: number, mark: Mark): Promise<Item> {
+    return this.json(`/api/items/${id}`, { method: 'PATCH', body: mark });
   }
 
   counts(): Promise<Counts> {

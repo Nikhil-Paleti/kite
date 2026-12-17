@@ -20,6 +20,21 @@ describe('Api', () => {
     expect(asked).toBe('/api/feed?view=interest&interest=ml&before=9&limit=20');
   });
 
+  it('sends a mark as a PATCH with a JSON body', async () => {
+    let seen: RequestInit | undefined;
+    let asked = '';
+    const api = new Api('', async (url, init) => {
+      asked = String(url);
+      seen = init;
+      return new Response('{"id":3}', { headers: { 'content-type': 'application/json' } });
+    });
+    await api.mark(3, { saved: true });
+    expect(asked).toBe('/api/items/3');
+    expect(seen?.method).toBe('PATCH');
+    expect(seen?.body).toBe('{"saved":true}');
+    expect((seen?.headers as Record<string, string>)['content-type']).toBe('application/json');
+  });
+
   it('treats a 401 as signed out', async () => {
     await expect(new Api('', answer(401, {})).counts()).rejects.toBeInstanceOf(SignedOut);
   });
