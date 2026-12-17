@@ -30,6 +30,14 @@ curl http://127.0.0.1:7879/api/me
 
 `--dev` skips login, and only debug builds have it.
 
+## Settings
+
+Everything you tune is a setting in kite's database, listed at
+`GET /api/settings` and changed with `PATCH /api/settings`
+(`{"slate.sync_minutes": 30}`, several at once, all or nothing; `null`
+puts one back). Tokens and API keys can be set but are never sent back.
+The flags below only say how kite runs on the machine.
+
 ## Login
 
 kite has no login of its own and won't start without one in front of it,

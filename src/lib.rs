@@ -4,6 +4,7 @@ pub mod auth;
 pub mod db;
 pub mod error;
 pub mod same_site;
+pub mod settings;
 #[cfg(test)]
 pub(crate) mod testutil;
 
@@ -42,6 +43,7 @@ pub fn app(state: AppState, auth: auth::Auth) -> Router {
 pub(crate) fn build(state: AppState, auth: auth::Auth, extra: Router<AppState>) -> Router {
     let api = Router::new()
         .route("/api/me", get(auth::me))
+        .merge(settings::routes())
         .merge(extra)
         .route_layer(axum::middleware::from_fn_with_state(
             auth.clone(),

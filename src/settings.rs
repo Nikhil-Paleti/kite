@@ -1,0 +1,432 @@
+//! Settings: everything you tune, kept in the database and changed in the
+//! app, never fixed in code. Each setting is declared once in [`ALL`] with
+//! its kind, its first-run value and what it's for; the database holds only
+//! the ones you changed.
+//!
+//! Secrets (tokens, API keys) can be set and cleared but are never sent
+//! back: reading one says only whether it is set.
+//!
+//! `GET /api/settings` lists every setting; `PATCH /api/settings` with
+//! `{"key": value, ...}` changes several at once, all or nothing. `null`
+//! puts a setting back to its first-run value.
+
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use axum::extract::State;
+use axum::routing;
+use axum::{Json, Router};
+use rusqlite::{Connection, OptionalExtension, params};
+use serde_json::{Map, Value, json};
+
+use crate::AppState;
+use crate::error::{ApiError, ApiResult};
+
+/// What a setting holds, and what it accepts.
+#[derive(Clone, Copy, Debug)]
+pub enum Kind {
+    /// Any text.
+    Text,
+    /// An `http` or `https` address, or empty for none.
+    Url,
+    /// A whole number between `min` and `max`.
+    Int { min: i64, max: i64 },
+    /// `true` or `false`.
+    Bool,
+    /// One of a fixed list of words.
+    Choice(&'static [&'static str]),
+    /// Text that is never sent back, like a token or an API key.
+    Secret,
+}
+
+/// One setting: its key, kind, first-run value and what it's for.
+#[derive(Clone, Copy, Debug)]
+pub struct Setting {
+    pub key: &'static str,
+    pub kind: Kind,
+    /// The value before you change it, as JSON text.
+    pub default: &'static str,
+    pub about: &'static str,
+}
+
+/// Every setting kite has. New ones are added here, with a first-run value
+/// that works or does nothing (empty, off), never a guess about you.
+pub const ALL: &[Setting] = &[
+    Setting {
+        key: "slate.url",
+        kind: Kind::Url,
+        default: r#""""#,
+        about: "Your slate's address, like https://slate.example.com. Empty: kite doesn't read slate.",
+    },
+    Setting {
+        key: "slate.token",
+        kind: Kind::Secret,
+        default: r#""""#,
+        about: "A read-only agent token for slate, made in your login service.",
+    },
+    Setting {
+        key: "slate.sync_minutes",
+        kind: Kind::Int { min: 1, max: 1440 },
+        default: "15",
+        about: "How often kite reads your interests from slate, in minutes.",
+    },
+];
+
+fn find<'a>(all: &'a [Setting], key: &str) -> Option<&'a Setting> {
+    all.iter().find(|s| s.key == key)
+}
+
+fn default_of(s: &Setting) -> Value {
+    serde_json::from_str(s.default).expect("a setting's default is JSON")
+}
+
+fn now_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or_default()
+}
+
+/// Checks `value` against `kind` and returns it as stored, or says what's
+/// wrong in words for the person who typed it.
+fn check(s: &Setting, value: Value) -> Result<Value, String> {
+    let key = s.key;
+    match s.kind {
+        Kind::Text | Kind::Secret => match value {
+            Value::String(t) => Ok(Value::String(t.trim().to_owned())),
+            _ => Err(format!("{key} takes text")),
+        },
+        Kind::Url => match value {
+            Value::String(t) => {
+                let t = t.trim().trim_end_matches('/');
+                let ok = t.is_empty()
+                    || ((t.starts_with("https://") || t.starts_with("http://"))
+                        && !t.contains(char::is_whitespace)
+                        && t.split_once("://")
+                            .is_some_and(|(_, rest)| !rest.is_empty()));
+                if ok {
+                    Ok(Value::String(t.to_owned()))
+                } else {
+                    Err(format!("{key} takes an http or https address"))
+                }
+            }
+            _ => Err(format!("{key} takes an http or https address")),
+        },
+        Kind::Int { min, max } => match value.as_i64() {
+            Some(n) if (min..=max).contains(&n) => Ok(json!(n)),
+            _ => Err(format!("{key} takes a whole number from {min} to {max}")),
+        },
+        Kind::Bool => match value {
+            Value::Bool(_) => Ok(value),
+            _ => Err(format!("{key} takes true or false")),
+        },
+        Kind::Choice(options) => match value.as_str() {
+            Some(v) if options.contains(&v) => Ok(value),
+            _ => Err(format!("{key} takes one of: {}", options.join(", "))),
+        },
+    }
+}
+
+/// A setting's current value, secrets included: for kite's own use, never
+/// for an answer. Unknown keys are a bug, so they panic in tests.
+pub fn get(c: &Connection, key: &str) -> rusqlite::Result<Value> {
+    get_in(c, ALL, key)
+}
+
+fn get_in(c: &Connection, all: &[Setting], key: &str) -> rusqlite::Result<Value> {
+    let s = find(all, key).unwrap_or_else(|| panic!("no setting {key:?}"));
+    let stored: Option<String> = c
+        .query_row("SELECT value FROM settings WHERE key = ?1", [key], |r| {
+            r.get(0)
+        })
+        .optional()?;
+    Ok(stored
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_else(|| default_of(s)))
+}
+
+/// A text setting's value.
+pub fn text(c: &Connection, key: &str) -> rusqlite::Result<String> {
+    Ok(get(c, key)?.as_str().unwrap_or_default().to_owned())
+}
+
+/// A number setting's value.
+pub fn int(c: &Connection, key: &str) -> rusqlite::Result<i64> {
+    Ok(get(c, key)?.as_i64().unwrap_or_default())
+}
+
+/// Every setting as the API shows it: secrets say only whether they're set.
+fn list_in(c: &Connection, all: &[Setting]) -> rusqlite::Result<Vec<Value>> {
+    all.iter()
+        .map(|s| {
+            let value = get_in(c, all, s.key)?;
+            let mut row = json!({ "key": s.key, "about": s.about });
+            let (kind, extra) = match s.kind {
+                Kind::Text => ("text", None),
+                Kind::Url => ("url", None),
+                Kind::Int { min, max } => ("int", Some(json!({ "min": min, "max": max }))),
+                Kind::Bool => ("bool", None),
+                Kind::Choice(options) => ("choice", Some(json!({ "options": options }))),
+                Kind::Secret => ("secret", None),
+            };
+            row["kind"] = json!(kind);
+            if let Some(Value::Object(extra)) = extra {
+                row.as_object_mut().unwrap().extend(extra);
+            }
+            if matches!(s.kind, Kind::Secret) {
+                row["set"] = json!(value.as_str().is_some_and(|v| !v.is_empty()));
+            } else {
+                row["value"] = value;
+                row["default"] = default_of(s);
+            }
+            Ok(row)
+        })
+        .collect()
+}
+
+/// Changes several settings at once, all or nothing. `null` puts one back
+/// to its first-run value.
+fn change_in(c: &mut Connection, all: &[Setting], changes: Map<String, Value>) -> ApiResult<()> {
+    let mut checked = Vec::with_capacity(changes.len());
+    for (key, value) in changes {
+        let s = find(all, &key)
+            .ok_or_else(|| ApiError::BadRequest(format!("kite has no setting {key:?}")))?;
+        let value = match value {
+            Value::Null => None,
+            v => Some(check(s, v).map_err(ApiError::BadRequest)?),
+        };
+        checked.push((s.key, value));
+    }
+    let tx = c.transaction().map_err(anyhow::Error::from)?;
+    let now = now_ms();
+    for (key, value) in checked {
+        match value {
+            None => tx.execute("DELETE FROM settings WHERE key = ?1", [key]),
+            Some(v) => tx.execute(
+                "INSERT INTO settings (key, value, updated_at) VALUES (?1, ?2, ?3)
+                 ON CONFLICT (key) DO UPDATE SET value = excluded.value,
+                     updated_at = excluded.updated_at",
+                params![key, v.to_string(), now],
+            ),
+        }
+        .map_err(anyhow::Error::from)?;
+    }
+    tx.commit().map_err(anyhow::Error::from)?;
+    Ok(())
+}
+
+pub fn routes() -> Router<AppState> {
+    Router::new().route("/api/settings", routing::get(list).patch(patch))
+}
+
+async fn list(State(state): State<AppState>) -> ApiResult<Json<Value>> {
+    let rows = state.db.call(|c| Ok(list_in(c, ALL)?)).await?;
+    Ok(Json(json!({ "settings": rows })))
+}
+
+async fn patch(
+    State(state): State<AppState>,
+    Json(body): Json<Map<String, Value>>,
+) -> ApiResult<Json<Value>> {
+    state
+        .db
+        .call(move |c| change_in(c, ALL, body).map_err(anyhow::Error::from))
+        .await?;
+    list(State(state)).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testutil::TestApp;
+    use axum::http::{Method, StatusCode};
+
+    const TEST: &[Setting] = &[
+        Setting {
+            key: "a.text",
+            kind: Kind::Text,
+            default: r#""""#,
+            about: "",
+        },
+        Setting {
+            key: "a.url",
+            kind: Kind::Url,
+            default: r#""""#,
+            about: "",
+        },
+        Setting {
+            key: "a.int",
+            kind: Kind::Int { min: 1, max: 60 },
+            default: "15",
+            about: "",
+        },
+        Setting {
+            key: "a.bool",
+            kind: Kind::Bool,
+            default: "false",
+            about: "",
+        },
+        Setting {
+            key: "a.choice",
+            kind: Kind::Choice(&["off", "on"]),
+            default: r#""off""#,
+            about: "",
+        },
+        Setting {
+            key: "a.secret",
+            kind: Kind::Secret,
+            default: r#""""#,
+            about: "",
+        },
+    ];
+
+    fn conn() -> Connection {
+        let c = Connection::open_in_memory().unwrap();
+        c.execute_batch(include_str!("../migrations/001_settings.sql"))
+            .unwrap();
+        c
+    }
+
+    fn change(c: &mut Connection, body: Value) -> Result<(), String> {
+        change_in(c, TEST, body.as_object().unwrap().clone()).map_err(|e| e.to_string())
+    }
+
+    #[test]
+    fn every_default_is_valid() {
+        for s in ALL.iter().chain(TEST) {
+            assert_eq!(check(s, default_of(s)), Ok(default_of(s)), "{}", s.key);
+        }
+        let mut keys: Vec<_> = ALL.iter().map(|s| s.key).collect();
+        keys.sort_unstable();
+        keys.dedup();
+        assert_eq!(keys.len(), ALL.len(), "keys are unique");
+    }
+
+    #[test]
+    fn unset_settings_have_their_default() {
+        let c = conn();
+        assert_eq!(get_in(&c, TEST, "a.int").unwrap(), json!(15));
+        assert_eq!(get_in(&c, TEST, "a.choice").unwrap(), json!("off"));
+    }
+
+    #[test]
+    fn changes_are_checked_and_all_or_nothing() {
+        let mut c = conn();
+        change(&mut c, json!({"a.int": 30, "a.url": "https://x.example/"})).unwrap();
+        assert_eq!(get_in(&c, TEST, "a.int").unwrap(), json!(30));
+        assert_eq!(
+            get_in(&c, TEST, "a.url").unwrap(),
+            json!("https://x.example"),
+            "no trailing slash"
+        );
+        for bad in [
+            json!({"a.int": 0}),
+            json!({"a.int": 61}),
+            json!({"a.int": "30"}),
+            json!({"a.url": "ftp://x"}),
+            json!({"a.url": "https://"}),
+            json!({"a.bool": "yes"}),
+            json!({"a.choice": "maybe"}),
+            json!({"a.text": 3}),
+            json!({"nope": 1}),
+        ] {
+            assert!(change(&mut c, bad.clone()).is_err(), "{bad}");
+        }
+        // One bad value stops the good one beside it.
+        assert!(change(&mut c, json!({"a.int": 45, "a.bool": "x"})).is_err());
+        assert_eq!(get_in(&c, TEST, "a.int").unwrap(), json!(30));
+        // null puts it back.
+        change(&mut c, json!({"a.int": null})).unwrap();
+        assert_eq!(get_in(&c, TEST, "a.int").unwrap(), json!(15));
+    }
+
+    #[test]
+    fn secrets_are_never_listed() {
+        let mut c = conn();
+        let shown = |c: &Connection| {
+            list_in(c, TEST)
+                .unwrap()
+                .into_iter()
+                .find(|r| r["key"] == "a.secret")
+                .unwrap()
+        };
+        assert_eq!(shown(&c)["set"], false);
+        change(&mut c, json!({"a.secret": "sk-very-secret"})).unwrap();
+        let row = shown(&c);
+        assert_eq!(row["set"], true);
+        assert!(!row.to_string().contains("sk-very-secret"), "{row}");
+        assert_eq!(
+            get_in(&c, TEST, "a.secret").unwrap(),
+            json!("sk-very-secret")
+        );
+        change(&mut c, json!({"a.secret": ""})).unwrap();
+        assert_eq!(shown(&c)["set"], false);
+    }
+
+    #[tokio::test]
+    async fn the_api_lists_and_changes_settings() {
+        let app = TestApp::new().await;
+        let (status, body) = app.get("/api/settings").await;
+        assert_eq!(status, StatusCode::OK);
+        let rows = body["settings"].as_array().unwrap();
+        assert_eq!(rows.len(), ALL.len());
+        let sync = rows
+            .iter()
+            .find(|r| r["key"] == "slate.sync_minutes")
+            .unwrap();
+        assert_eq!(sync["value"], 15);
+        assert_eq!(sync["min"], 1);
+
+        let (status, body) = app
+            .request(
+                Method::PATCH,
+                "/api/settings",
+                Some(json!({"slate.sync_minutes": 30, "slate.token": "tok-123456"})),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert!(!body.to_string().contains("tok-123456"));
+        let (_, body) = app.get("/api/settings").await;
+        let rows = body["settings"].as_array().unwrap();
+        let get = |k: &str| rows.iter().find(|r| r["key"] == k).unwrap().clone();
+        assert_eq!(get("slate.sync_minutes")["value"], 30);
+        assert_eq!(get("slate.token")["set"], true);
+
+        let (status, body) = app
+            .request(
+                Method::PATCH,
+                "/api/settings",
+                Some(json!({"slate.sync_minutes": 0})),
+            )
+            .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert!(
+            body["error"]["message"]
+                .as_str()
+                .unwrap()
+                .contains("from 1 to 1440")
+        );
+    }
+
+    #[tokio::test]
+    async fn read_tokens_cannot_change_settings() {
+        let app = TestApp::with_proxy().await;
+        let read = [
+            ("x-auth-user", "Nikhil"),
+            ("x-auth-agent", "feed-reader"),
+            ("x-auth-scope", "read"),
+        ];
+        let (status, _) = app
+            .request_with(Method::GET, "/api/settings", None, &read)
+            .await;
+        assert_eq!(status, StatusCode::OK);
+        let (status, _) = app
+            .request_with(
+                Method::PATCH,
+                "/api/settings",
+                Some(json!({"slate.sync_minutes": 5})),
+                &read,
+            )
+            .await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+    }
+}
