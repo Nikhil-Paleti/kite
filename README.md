@@ -65,6 +65,8 @@ Kinds of source:
 | Kind | Config | What it reads |
 | --- | --- | --- |
 | `rss` | `url` | Any RSS or Atom feed: an arXiv listing (`https://rss.arxiv.org/rss/cs.LG`), a blog, a YouTube channel (`https://www.youtube.com/feeds/videos.xml?channel_id=...`), GitHub releases (`https://github.com/OWNER/REPO/releases.atom`). |
+| `hn_front` | none | The Hacker News front page (`hn.results_per_search` stories). |
+| `hn_search` | none | Hacker News stories from the last `hn.search_days` that mention each active interest's watch terms; tied to an interest, only that one's. |
 
 What a source finds is stored once by its canonical address (tracking
 parameters dropped, arXiv and Hugging Face papers by their arXiv id,

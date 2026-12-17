@@ -5,6 +5,7 @@ pub mod canon;
 pub mod db;
 pub mod error;
 pub mod feed;
+pub mod hn;
 pub mod items;
 pub mod same_site;
 pub mod settings;

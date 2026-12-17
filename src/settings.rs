@@ -107,6 +107,24 @@ pub const ALL: &[Setting] = &[
         about: "Hacker News stories with fewer points than this are dropped. 0 keeps them all.",
     },
     Setting {
+        key: "hn.api_url",
+        kind: Kind::Url,
+        default: r#""https://hn.algolia.com/api/v1""#,
+        about: "The Hacker News search API kite reads the front page and searches from.",
+    },
+    Setting {
+        key: "hn.results_per_search",
+        kind: Kind::Int { min: 1, max: 1000 },
+        default: "20",
+        about: "How many stories kite takes from the front page, and from each search for a watch term.",
+    },
+    Setting {
+        key: "hn.search_days",
+        kind: Kind::Int { min: 1, max: 365 },
+        default: "7",
+        about: "How far back a Hacker News search looks, in days.",
+    },
+    Setting {
         key: "items.text_chars",
         kind: Kind::Int {
             min: 0,

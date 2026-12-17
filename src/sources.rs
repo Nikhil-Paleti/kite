@@ -37,6 +37,16 @@ pub const KINDS: &[Kind] = &[
         about: "An RSS or Atom feed: an arXiv listing, a blog, a YouTube channel, GitHub releases.",
         config: &[("url", "The feed's address.")],
     },
+    Kind {
+        kind: "hn_front",
+        about: "The Hacker News front page.",
+        config: &[],
+    },
+    Kind {
+        kind: "hn_search",
+        about: "Hacker News stories that mention each active interest's watch terms. Tied to an interest, it searches only for that one.",
+        config: &[],
+    },
     #[cfg(test)]
     Kind {
         kind: "test",
@@ -88,6 +98,8 @@ async fn fetch(state: &AppState, s: &Source, timeout: Duration) -> anyhow::Resul
             let url = s.config["url"].as_str().unwrap_or_default();
             crate::feed::parse(&get_text(state, url, timeout).await?, max_text)
         }
+        "hn_front" => crate::hn::front(state, timeout).await,
+        "hn_search" => crate::hn::search(state, s.interest_id.as_deref(), timeout).await,
         #[cfg(test)]
         "test" => test_fetch(&s.config),
         other => bail!("kite can't read {other} sources"),
