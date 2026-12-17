@@ -3,7 +3,7 @@ and as a scheduled agent would. Prints one line per check; exits 1 on the
 first failure."""
 import json, sys, urllib.request, urllib.error
 
-KITE, SLATE = "http://kite.localhost", "http://slate.localhost"
+KITE = "http://kite.localhost"
 ME = {"cookie": "tessera_session=good"}
 passed = 0
 
@@ -56,37 +56,34 @@ check("the manifest is open for the Home Screen", s == 200, s)
 s, b = call("GET", f"{KITE}/api/me", headers=ME)
 check("kite knows who's signed in", s == 200 and b["user"] == "me" and b["via"] == "session", b)
 
-# slate, the real one: a space and two interests.
-s, b = call("POST", f"{SLATE}/api/spaces", {"name": "Personal", "key": "PER"}, ME)
-check("slate: made space PER", s == 201, b)
-for name, why in (("Machine learning", "Faster inference at work"), ("Rust", "I write it daily")):
-    s, b = call("POST", f"{SLATE}/api/interests", {"name": name, "why": why, "state": "active"}, ME)
-    check(f"slate: made interest {name}", s == 201, b)
-
 # kite's settings, as on the Settings page.
 W = "http://127.0.0.1:9000"
 s, b = call("PATCH", f"{KITE}/api/settings", {
-    "slate.url": SLATE, "slate.token": "tok-kite-read",
     "hn.api_url": f"{W}/hn/api/v1", "hf.api_url": f"{W}/hf/api",
     "youtube.api_url": f"{W}/yt/youtube/v3", "youtube.api_key": "yt-key"}, ME)
 check("settings saved in one go", s == 200, b)
 check("secrets never come back", all("value" not in x for x in b["settings"] if x["kind"] == "secret"))
 
-s, b = call("POST", f"{KITE}/api/interests/sync", None, ME)
-check("synced interests from slate", s == 200 and len(b["interests"]) == 2 and b["sync"]["ok"], b)
-ids = {i["name"]: i["id"] for i in b["interests"]}
+# Interests, kept in kite with why each matters.
+ids = {}
+for name, why in (("Machine learning", "Faster inference at work"), ("Rust", "I write it daily")):
+    s, b = call("POST", f"{KITE}/api/interests", {"name": name, "why": why}, ME)
+    check(f"added interest {name}", s == 200 and b["why"] == why and b["on"], b)
+    ids[name] = b["id"]
 for name, terms in (("Machine learning", ["speculative decoding"]), ("Rust", ["tokio", "axum"])):
     s, b = call("PUT", f"{KITE}/api/interests/{ids[name]}/watch-terms", {"terms": terms}, ME)
     check(f"watch terms for {name}", s == 200 and b["watch_terms"] == terms, b)
 
-# An interest added in kite, switched off; a sync from slate keeps both.
+# A third interest, switched off.
 s, bread = call("POST", f"{KITE}/api/interests", {"name": "Bread baking", "why": "weekends"}, ME)
-check("added an interest in kite", s == 200 and bread["from"] == "kite" and bread["on"], bread)
+check("added a third interest", s == 200 and bread["on"], bread)
 s, b = call("PATCH", f"{KITE}/api/interests/{bread['id']}", {"on": False}, ME)
 check("switched it off", s == 200 and b["on"] is False, b)
-s, b = call("POST", f"{KITE}/api/interests/sync", None, ME)
+s, b = call("GET", f"{KITE}/api/interests", headers=ME)
 on = {i["name"]: i["on"] for i in b["interests"]}
-check("a sync keeps it, off, beside slate's", on == {"Machine learning": True, "Rust": True, "Bread baking": False}, b)
+check("kite keeps all three", on == {"Machine learning": True, "Rust": True, "Bread baking": False}, b)
+s, b = call("POST", f"{KITE}/api/interests/sync", None, ME)
+check("there's no slate sync any more", s in (404, 405), b)
 s, b = call("GET", f"{KITE}/api/feed/counts", headers=ME)
 check("the sidebar shows only interests that are on", sorted(i["name"] for i in b["interests"]) == ["Machine learning", "Rust"], b)
 
@@ -145,7 +142,7 @@ s, ideas = call("GET", f"{KITE}/api/ideas?state=open", headers=ME)
 check(f"{len(ideas['ideas'])} open ideas", s == 200 and ideas["ideas"], ideas)
 idea = ideas["ideas"][0]
 s, gone = call("POST", f"{KITE}/api/ideas/{idea['id']}/send", None, ME)
-check("kite has no way to send an idea to slate", s in (404, 405), gone)
+check("ideas stay in kite: there is no send", s in (404, 405), gone)
 s, b = call("POST", f"{KITE}/api/ideas/{idea['id']}/dismiss", None, ME)
 check("set an idea aside", s == 200 and b["dismissed_at"], b)
 

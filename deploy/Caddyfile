@@ -2,7 +2,7 @@
 # the headers named in kite.service. Add to the server's Caddyfile, next to
 # tessera's own sites. The (tessera) snippet is the one from tessera's
 # README ("Put an app behind tessera"); define it once and every app
-# imports it, so leave it out if slate's Caddyfile already has it.
+# imports it, so leave it out if another app's Caddyfile already has it.
 #
 # Every request to kite carries the proxy secret, so nothing but Caddy can
 # reach kite (KITE_PROXY_SECRET_FILE in kite.service). Caddy reads it from

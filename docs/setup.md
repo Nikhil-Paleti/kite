@@ -45,18 +45,11 @@ the user header (`KITE_USER_HEADER`) and sends the secret in
 (`KITE_AGENT_HEADER`) and its scope, `read` or `read-write`
 (`KITE_SCOPE_HEADER`).
 
-## 4. Connect slate
+## 4. Add your interests
 
-In your login service make one agent token for slate. kite only reads
-your Interests, so read-only is enough; a read-write token works too. Then
-in kite's Settings:
-
-- `slate.url`: your slate's address.
-- `slate.token`: the token.
-
-Press the pencil beside **Interests** in the sidebar, then **Sync from slate**. Your Interests
-show as blocks; press one to switch it off, and add any kite-only
-interests there too. The sidebar lists the ones switched on.
+Open **Interests** in the sidebar and press **Add interest** for each
+thing you follow, with why it matters to you: scoring and ideas read it.
+Switch one off there and kite stops fetching and scoring for it.
 
 ## 5. Add sources and watch terms
 

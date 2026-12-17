@@ -31,5 +31,4 @@ Paste this as the scheduled run's prompt and set it to run hourly:
 
 The token's scope decides: a read-only token can list but not save. kite
 records the agent's name with every score and idea, so you can see who made
-them. `mark_item` is only for when you ask an agent yourself. kite never
-writes to slate.
+them. `mark_item` is only for when you ask an agent yourself.
