@@ -4,7 +4,7 @@ import type { Setting, Source } from './types';
 
 // kite's settings as of this change, so a page losing one shows here.
 const KEYS = `ideas.week_days ideas.every_days
-ideas.per_interest ideas.items_considered feed.min_score feed.today_hours http.timeout_seconds
+ideas.per_interest ideas.items_considered feed.min_score feed.today_hours feed.rank_weight_percent http.timeout_seconds
 sources.default_minutes sources.max_backoff_minutes noise.blocked_domains noise.blocked_words
 noise.hn_min_points hn.api_url hn.results_per_search hn.search_days hf.api_url hf.papers_per_day
 youtube.api_key youtube.api_url youtube.daily_calls youtube.results_per_search youtube.search_days

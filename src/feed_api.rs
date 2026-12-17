@@ -4,6 +4,8 @@
 use axum::extract::{Path, Query, State};
 use axum::routing::get;
 use axum::{Json, Router};
+use std::collections::HashMap;
+
 use rusqlite::{Connection, params};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -29,30 +31,71 @@ pub struct FeedQuery {
     pub limit: Option<i64>,
 }
 
+/// How much each interest that's on counts in Today, by its rank: 1 for
+/// the first, falling evenly to `1 - percent/100` for the last.
+pub fn rank_weights(c: &Connection) -> rusqlite::Result<HashMap<String, f64>> {
+    let percent = settings::int(c, "feed.rank_weight_percent")? as f64;
+    let on: Vec<String> = crate::interests::list(c)?
+        .into_iter()
+        .filter(|i| i["on"] == true)
+        .filter_map(|i| i["id"].as_str().map(str::to_owned))
+        .collect();
+    let last = on.len().saturating_sub(1).max(1) as f64;
+    Ok(on
+        .into_iter()
+        .enumerate()
+        .map(|(n, id)| (id, 1.0 - percent / 100.0 * n as f64 / last))
+        .collect())
+}
+
 /// Today: items found in the last `feed.today_hours` that scored at least
-/// `feed.min_score` under some interest, best first. With scoring off,
-/// everything filed under an interest, newest first.
+/// `feed.min_score` under an interest that's on, best first, where an
+/// item's score under each interest is weighed by that interest's rank
+/// (`feed.rank_weight_percent`). With scoring off, everything filed under
+/// an interest that's on, newest first.
 pub fn today(c: &Connection, limit: i64) -> rusqlite::Result<Vec<Value>> {
     let hours = settings::int(c, "feed.today_hours")?;
     let min = settings::int(c, "feed.min_score")? as f64;
     let off = settings::text(c, "scoring.mode")? == "off";
     let since = now_ms() - hours * 3_600_000;
-    let sql = if off {
-        "SELECT i.id FROM items i
-         WHERE i.hidden_at IS NULL AND i.found_at >= ?1
-           AND EXISTS (SELECT 1 FROM item_interests x WHERE x.item_id = i.id)
-           AND ?2 = ?2
-         ORDER BY i.id DESC LIMIT ?3"
+    let on = "JOIN interests n ON n.id = x.interest_id AND n.enabled = 1 AND n.gone = 0";
+    let ids: Vec<i64> = if off {
+        c.prepare(&format!(
+            "SELECT DISTINCT i.id FROM items i JOIN item_interests x ON x.item_id = i.id {on}
+             WHERE i.hidden_at IS NULL AND i.found_at >= ?1
+             ORDER BY i.id DESC LIMIT ?2"
+        ))?
+        .query_map(params![since, limit], |r| r.get(0))?
+        .collect::<Result<_, _>>()?
     } else {
-        "SELECT i.id FROM items i JOIN item_interests x ON x.item_id = i.id
-         WHERE i.hidden_at IS NULL AND i.found_at >= ?1
-         GROUP BY i.id HAVING max(x.score) >= ?2
-         ORDER BY max(x.score) DESC, i.id DESC LIMIT ?3"
+        let weights = rank_weights(c)?;
+        let mut best: HashMap<i64, f64> = HashMap::new();
+        let mut rows = c.prepare(&format!(
+            "SELECT i.id, x.interest_id, x.score FROM items i
+             JOIN item_interests x ON x.item_id = i.id {on}
+             WHERE i.hidden_at IS NULL AND i.found_at >= ?1 AND x.score >= ?2"
+        ))?;
+        let found = rows.query_map(params![since, min], |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, f64>(2)?,
+            ))
+        })?;
+        for row in found {
+            let (id, interest, score) = row?;
+            let weighed = score * weights.get(&interest).copied().unwrap_or(1.0);
+            let at = best.entry(id).or_insert(weighed);
+            *at = at.max(weighed);
+        }
+        let mut ranked: Vec<(i64, f64)> = best.into_iter().collect();
+        ranked.sort_by(|a, b| b.1.total_cmp(&a.1).then(b.0.cmp(&a.0)));
+        ranked
+            .into_iter()
+            .take(limit.max(0) as usize)
+            .map(|(id, _)| id)
+            .collect()
     };
-    let ids: Vec<i64> = c
-        .prepare(sql)?
-        .query_map(params![since, min, limit], |r| r.get(0))?
-        .collect::<Result<_, _>>()?;
     ids.into_iter()
         .filter_map(|id| items::get(c, id).transpose())
         .collect()
@@ -225,6 +268,46 @@ mod tests {
             .iter()
             .map(|i| i["id"].as_i64().unwrap())
             .collect()
+    }
+
+    #[tokio::test]
+    async fn today_weighs_items_by_the_rank_of_their_interest() {
+        let app = TestApp::new().await;
+        let now = crate::now_ms();
+        app.state_db(move |c| {
+            c.execute_batch(
+                "INSERT INTO interests (id, name, rank, enabled) VALUES
+                     ('top', 'Top', 1, 1), ('low', 'Low', 2, 1), ('off', 'Off', 3, 0);",
+            )
+            .unwrap();
+            for (id, interest, score) in [(10, "low", 8.0), (11, "top", 7.0), (12, "off", 9.0)] {
+                c.execute(
+                    "INSERT INTO items (id, url, link, title, kind, found_at) VALUES (?1, ?1, ?1, ?1, 'rss', ?2)",
+                    rusqlite::params![id, now],
+                )
+                .unwrap();
+                c.execute(
+                    "INSERT INTO item_interests (item_id, interest_id, score) VALUES (?1, ?2, ?3)",
+                    rusqlite::params![id, interest, score],
+                )
+                .unwrap();
+            }
+        })
+        .await;
+        assert_eq!(
+            ids(&app, "").await,
+            [11, 10],
+            "at 30%, 7 under the top interest beats 8 under the last; off is left out"
+        );
+        let (status, _) = app
+            .request(
+                Method::PATCH,
+                "/api/settings",
+                Some(json!({"feed.rank_weight_percent": 0})),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(ids(&app, "").await, [10, 11], "at 0%, score alone");
     }
 
     #[tokio::test]

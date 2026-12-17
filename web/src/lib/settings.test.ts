@@ -16,6 +16,7 @@ describe('settings', () => {
     expect(label('feeds.new_thing')).toBe('New thing');
     expect(unit('sources.default_minutes')).toBe('minutes');
     expect(unit('items.text_chars')).toBe('characters');
+    expect(unit('feed.rank_weight_percent')).toBe('percent');
     expect(unit('feed.min_score')).toBeUndefined();
     expect(isList('noise.blocked_words')).toBe(true);
     expect(isAdvanced('hn.api_url')).toBe(true);

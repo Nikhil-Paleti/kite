@@ -86,6 +86,12 @@ pub const ALL: &[Setting] = &[
         about: "How far back Today looks, in hours.",
     },
     Setting {
+        key: "feed.rank_weight_percent",
+        kind: Kind::Int { min: 0, max: 100 },
+        default: "30",
+        about: "How much the order you rank your interests in counts in Today, in percent. At 0 Today goes by score alone; at 100 an item under your last-ranked interest counts for nothing beside the same score under your first.",
+    },
+    Setting {
         key: "http.timeout_seconds",
         kind: Kind::Int { min: 1, max: 600 },
         default: "30",

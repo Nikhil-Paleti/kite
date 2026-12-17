@@ -11,6 +11,7 @@ const LABELS: Record<string, string> = {
   'ideas.items_considered': 'Items read per interest',
   'feed.min_score': 'Lowest score for Today',
   'feed.today_hours': 'Today looks back',
+  'feed.rank_weight_percent': 'How much rank counts',
   'http.timeout_seconds': 'Give up on a site after',
   'sources.default_minutes': 'Read a new source every',
   'sources.max_backoff_minutes': 'Longest wait after failures',
@@ -48,7 +49,7 @@ export function label(key: string): string {
 
 /** The unit a number setting counts in, from the end of its key. */
 export function unit(key: string): string | undefined {
-  const m = /_(minutes|hours|days|seconds|chars)$/.exec(key);
+  const m = /_(minutes|hours|days|seconds|chars|percent)$/.exec(key);
   if (!m) return undefined;
   return m[1] === 'chars' ? 'characters' : m[1];
 }

@@ -139,6 +139,8 @@ pub async fn score_once(state: &AppState) -> anyhow::Result<Option<usize>> {
     let result = async {
         let endpoint = endpoint?;
         let mut scored = 0;
+        // First-ranked first, so the daily cap goes to the interests you
+        // rank highest.
         let interests = state
             .db
             .call(|c| Ok(crate::interests::list(c)?))

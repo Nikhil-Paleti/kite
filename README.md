@@ -121,7 +121,9 @@ also asks for up to `ideas.per_interest` ideas per interest every
 ## App API
 
 - `GET /api/feed?view=` with `today` (the default: the last `feed.today_hours`,
-  scored at least `feed.min_score`, best first), `interest&interest=ID`, `hn`,
+  scored at least `feed.min_score` under an interest that's on, best first,
+  each score weighed by its interest's rank as `feed.rank_weight_percent`
+  says), `interest&interest=ID`, `hn`,
   `arxiv` (arXiv feeds), `hf` (Hugging Face papers), `blogs` (other feeds),
   `youtube`, `saved` or `all`. `research` (every arXiv paper) still works.
   Page back with `before=ID`.
