@@ -51,7 +51,6 @@ pub fn prompt(interest: &Value, feedback: &Value, batch: &[Value]) -> String {
         "interest": {
             "name": interest["name"],
             "why": interest["why"],
-            "notes": interest["notes"],
             "watch_terms": interest["watch_terms"],
             "liked": feedback["liked"],
             "disliked": feedback["disliked"],
@@ -142,7 +141,7 @@ pub async fn score_once(state: &AppState) -> anyhow::Result<Option<usize>> {
         let mut scored = 0;
         let interests = state
             .db
-            .call(|c| Ok(crate::slate::list(c)?))
+            .call(|c| Ok(crate::interests::list(c)?))
             .await?
             .into_iter()
             .filter(|i| i["on"] == true);
@@ -282,8 +281,8 @@ mod tests {
         let app = TestApp::new().await;
         app.state_db(|c| {
             c.execute_batch(
-                "INSERT INTO interests (id, name, why, state, synced_at) VALUES
-                    ('rust', 'Rust', 'I write it daily', 'active', 0);
+                "INSERT INTO interests (id, name, why) VALUES
+                    ('rust', 'Rust', 'I write it daily');
                  INSERT INTO items (id, url, link, title, kind, found_at) VALUES
                     (1, 'u1', 'https://a.example/1', 'Rust 2024', 'rss', 1),
                     (2, 'u2', 'https://a.example/2', 'Rust jobs', 'rss', 1),

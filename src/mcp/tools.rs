@@ -45,7 +45,7 @@ pub const TOOLS: &[Tool] = &[
     Tool {
         name: "list_interests",
         title: "List interests",
-        description: "Lists the interests the owner switched on: id, name, why it matters, notes, \
+        description: "Lists the interests the owner switched on: id, name, why it matters, \
         watch terms (the words kite files items under it by), how many items wait to be \
         scored, and feedback: titles the owner gave a thumbs up or down under it. Call this \
         first.",
@@ -107,7 +107,7 @@ pub const TOOLS: &[Tool] = &[
         do, build, read or try, drawn from a week of items under one interest. Each idea: \
         interest (id), title (a short line, like a task title), body (a few sentences on \
         what and why, in terms of why the owner cares) and items (the ids it draws on). \
-        Ideas stay in kite; kite doesn't write to slate.",
+        Ideas stay in kite.",
         schema: save_ideas_schema,
         writes: true,
     },
@@ -367,7 +367,7 @@ async fn list_interests(state: &AppState) -> ToolResult {
         .db
         .call(move |c| {
             let per_side = crate::settings::int(c, "scoring.feedback_examples")?;
-            let interests: Vec<Value> = crate::slate::list(c)?
+            let interests: Vec<Value> = crate::interests::list(c)?
                 .into_iter()
                 .filter(|i| i["on"] == true)
                 .map(|mut i| {
@@ -381,9 +381,6 @@ async fn list_interests(state: &AppState) -> ToolResult {
                     i["unscored"] = json!(waiting);
                     i["feedback"] = items::feedback_examples(c, &id, per_side)?;
                     if let Some(o) = i.as_object_mut() {
-                        o.remove("synced_at");
-                        o.remove("spaces");
-                        o.remove("state");
                         o.remove("on");
                     }
                     Ok(i)
@@ -543,10 +540,10 @@ mod tests {
         let app = TestApp::new().await;
         app.state_db(|c| {
             c.execute_batch(
-                "INSERT INTO interests (id, name, why, state, synced_at, enabled) VALUES
-                    ('rust', 'Rust', 'I write Rust daily', 'active', 0, 1),
-                    ('gpu', 'GPU kernels', '', 'active', 0, 1),
-                    ('chess', 'Chess', '', 'someday', 0, 0)",
+                "INSERT INTO interests (id, name, why, enabled) VALUES
+                    ('rust', 'Rust', 'I write Rust daily', 1),
+                    ('gpu', 'GPU kernels', '', 1),
+                    ('chess', 'Chess', '', 0)",
             )
             .unwrap();
             crate::watch::set(c, "gpu", &["CUDA".into()]).unwrap();

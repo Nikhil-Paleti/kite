@@ -1,6 +1,6 @@
 //! Watch terms: the words kite looks for per interest, like "tokio" or
 //! "speculative decoding". Sources search with them and the plain-rule
-//! filter keeps items that mention them. They live in kite, not slate.
+//! filter keeps items that mention them. They live in kite.
 //!
 //! `PUT /api/interests/{id}/watch-terms` with `{"terms": [...]}` replaces
 //! an interest's list; `GET /api/interests` shows each list.
@@ -95,9 +95,9 @@ async fn put_terms(
             Ok(Some(json!({ "id": id, "watch_terms": get(c, &id)? })))
         })
         .await?;
-    saved.map(Json).ok_or_else(|| {
-        ApiError::NotFound("kite has no such interest; sync from slate first".into())
-    })
+    saved
+        .map(Json)
+        .ok_or_else(|| ApiError::NotFound("kite has no such interest".into()))
 }
 
 #[cfg(test)]
@@ -121,20 +121,8 @@ mod tests {
     async fn an_interest_keeps_its_terms() {
         let app = TestApp::new().await;
         app.state_db(|c| {
-            crate::slate::store(
-                c,
-                &[crate::slate::Interest {
-                    id: "i1".into(),
-                    name: "Rust".into(),
-                    why: String::new(),
-                    notes: String::new(),
-                    state: "active".into(),
-                    spaces: vec![],
-                    position: String::new(),
-                }],
-                1,
-            )
-            .unwrap();
+            c.execute("INSERT INTO interests (id, name) VALUES ('i1', 'Rust')", [])
+                .unwrap();
         })
         .await;
         let put = |id: &'static str, terms: Value| {

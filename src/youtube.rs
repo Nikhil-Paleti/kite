@@ -178,11 +178,14 @@ mod tests {
 
         let app = TestApp::new().await;
         app.state_db(|c| {
-            c.execute_batch(
-                "INSERT INTO interests (id, name, state, synced_at) VALUES ('gpu', 'GPU', 'active', 0)",
+            c.execute_batch("INSERT INTO interests (id, name) VALUES ('gpu', 'GPU')")
+                .unwrap();
+            crate::watch::set(
+                c,
+                "gpu",
+                &["CUDA".into(), "triton".into(), "cutlass".into()],
             )
             .unwrap();
-            crate::watch::set(c, "gpu", &["CUDA".into(), "triton".into(), "cutlass".into()]).unwrap();
         })
         .await;
         let (status, s) = app

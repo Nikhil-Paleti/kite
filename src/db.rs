@@ -24,6 +24,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/007_jobs.sql"),
     include_str!("../migrations/008_kite_reads_slate_only.sql"),
     include_str!("../migrations/009_interest_toggles.sql"),
+    include_str!("../migrations/010_kite_keeps_its_own_interests.sql"),
 ];
 
 /// Handle to the database, cheap to clone.
@@ -168,7 +169,7 @@ mod tests {
             run_migrations(&mut conn, &MIGRATIONS[..7]).unwrap();
             conn.execute_batch(&format!("INSERT INTO settings VALUES {rows};"))
                 .unwrap();
-            migrate(&mut conn).unwrap();
+            run_migrations(&mut conn, &MIGRATIONS[..8]).unwrap();
             conn
         };
         let c = with(
@@ -179,6 +180,54 @@ mod tests {
         assert_eq!(value(&c, "slate.ideas_space"), None);
         let c = with(r#"('slate.write_token', '"rw"', 2)"#);
         assert_eq!(value(&c, "slate.token").as_deref(), Some(r#""rw""#));
+    }
+
+    #[test]
+    fn slate_goes_and_its_interests_stay_as_kites_own() {
+        let mut c = Connection::open_in_memory().unwrap();
+        run_migrations(&mut c, &MIGRATIONS[..9]).unwrap();
+        c.execute_batch(
+            r#"INSERT INTO settings VALUES ('slate.url', '"https://s"', 1), ('slate.token', '"t"', 1),
+                   ('scoring.mode', '"off"', 1);
+               INSERT INTO interests (id, name, why, notes, state, synced_at, origin, enabled) VALUES
+                   ('a', 'Rust', 'I write it', 'Mostly async', 'active', 1, 'slate', 1),
+                   ('b', 'Bread', '', 'Sourdough', 'archived', 1, 'slate', 0),
+                   ('c', 'Go', 'Work', '', 'active', 1, 'kite', 1);
+               INSERT INTO slate_sync VALUES (1, 1, 1, 'ok');"#,
+        )
+        .unwrap();
+        migrate(&mut c).unwrap();
+        let keys: Vec<String> = c
+            .prepare("SELECT key FROM settings ORDER BY key")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(keys, ["scoring.mode"]);
+        let rows: Vec<(String, String, bool)> = c
+            .prepare("SELECT name, why, enabled FROM interests ORDER BY id")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(
+            rows,
+            [
+                ("Rust".into(), "I write it\n\nMostly async".into(), true),
+                ("Bread".into(), "Sourdough".into(), false),
+                ("Go".into(), "Work".into(), true),
+            ]
+        );
+        let sync: Option<String> = c
+            .query_row(
+                "SELECT name FROM sqlite_master WHERE name = 'slate_sync'",
+                [],
+                |r| r.get(0),
+            )
+            .ok();
+        assert_eq!(sync, None);
     }
 
     #[tokio::test]

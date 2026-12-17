@@ -93,7 +93,6 @@ async fn main() -> anyhow::Result<()> {
     let schema = db.call(|c| Ok(kite::db::schema_version(c)?)).await?;
     tracing::info!(path = %args.db.display(), schema, "database ready");
     let state = kite::AppState::new(db);
-    kite::slate::spawn(state.clone());
     kite::sources::spawn(state.clone());
     kite::scorer::spawn(state.clone());
     kite::ideas_job::spawn(state.clone());

@@ -1,6 +1,6 @@
 //! Ideas: what a scorer made of a week of items under one interest. They
 //! stay in kite: you read them here, and set aside the ones you're done with.
-//! kite doesn't write to slate.
+//! They stay in kite.
 
 use axum::extract::{Path, Query, State};
 use axum::routing::{self, post};
@@ -259,11 +259,11 @@ pub(crate) mod tests {
         let app = TestApp::new().await;
         app.state_db(|c| {
             c.execute_batch(
-                "INSERT INTO interests (id, name, state, spaces, synced_at) VALUES ('rust', 'Rust', 'active', '[\"WRK\"]', 0);
+                "INSERT INTO interests (id, name) VALUES ('rust', 'Rust');
                  INSERT INTO items (id, url, link, title, kind, found_at) VALUES (1, 'u1', 'https://a.example/1', 'Rust 2024', 'rss', 1)",
             )
             .unwrap();
-            let idea = NewIdea { interest: "rust".into(), title: " Try the new edition ".into(), body: "Port slate.".into(), items: vec![1] };
+            let idea = NewIdea { interest: "rust".into(), title: " Try the new edition ".into(), body: "Port the parser.".into(), items: vec![1] };
             save(c, &[idea], "agent", 2).unwrap();
         })
         .await;

@@ -110,7 +110,7 @@ pub fn counts(c: &Connection) -> rusqlite::Result<Value> {
                 (SELECT count(*) FROM item_interests x JOIN items i ON i.id = x.item_id
                  WHERE x.interest_id = n.id AND i.hidden_at IS NULL AND i.read_at IS NULL)
              FROM interests n WHERE n.gone = 0 AND n.enabled = 1
-             ORDER BY n.origin = 'kite', n.position, n.name COLLATE NOCASE",
+             ORDER BY n.position = '', n.position, n.name COLLATE NOCASE",
         )?
         .query_map([], |r| {
             Ok(json!({
@@ -188,7 +188,7 @@ mod tests {
         let now = crate::now_ms();
         app.state_db(move |c| {
             c.execute_batch(
-                "INSERT INTO interests (id, name, state, synced_at) VALUES ('ml', 'ML', 'active', 0);",
+                "INSERT INTO interests (id, name) VALUES ('ml', 'ML');",
             )
             .unwrap();
             for (id, url, kind, score, age_h) in [

@@ -1,6 +1,6 @@
 //! `/mcp`: kite as an MCP server, so a scheduled Claude run (or any agent)
 //! can read what kite found, score it per interest and turn the week into
-//! ideas. Like slate's: Streamable HTTP, stateless, one JSON-RPC message
+//! ideas. Streamable HTTP, stateless, one JSON-RPC message
 //! per POST and one JSON answer. Callers come through the login proxy like
 //! any other request; read-only tokens can call only the read tools.
 
@@ -26,8 +26,8 @@ const METHOD_NOT_FOUND: i64 = -32601;
 pub const INVALID_PARAMS: i64 = -32602;
 
 /// What the server tells a model when it connects.
-const INSTRUCTIONS: &str = "kite is the owner's interest feed. It reads the owner's interests \
-from slate (each with why it matters, notes and watch terms) and gathers new items from feeds, \
+const INSTRUCTIONS: &str = "kite is the owner's interest feed. The owner keeps their interests \
+in kite (each with why it matters and watch terms) and gathers new items from feeds, \
 Hacker News, Hugging Face papers and YouTube, filed under the interests they fit. Start with \
 list_interests, then list_items (state unscored) to see what needs scoring. Items have numeric \
 ids. Score only from what an item says and what the interest is for; the owner's thumbs up \

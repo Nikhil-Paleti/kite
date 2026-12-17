@@ -50,24 +50,6 @@ pub struct Setting {
 /// that works or does nothing (empty, off), never a guess about you.
 pub const ALL: &[Setting] = &[
     Setting {
-        key: "slate.url",
-        kind: Kind::Url,
-        default: r#""""#,
-        about: "Your slate's address, like https://slate.example.com. Empty: kite doesn't read slate.",
-    },
-    Setting {
-        key: "slate.token",
-        kind: Kind::Secret,
-        default: r#""""#,
-        about: "An agent token for slate, made in your login service. Read-only is enough: kite only reads your interests.",
-    },
-    Setting {
-        key: "slate.sync_minutes",
-        kind: Kind::Int { min: 1, max: 1440 },
-        default: "15",
-        about: "How often kite reads your interests from slate, in minutes.",
-    },
-    Setting {
         key: "ideas.week_days",
         kind: Kind::Int { min: 1, max: 90 },
         default: "7",
@@ -107,7 +89,7 @@ pub const ALL: &[Setting] = &[
         key: "http.timeout_seconds",
         kind: Kind::Int { min: 1, max: 600 },
         default: "30",
-        about: "How long kite waits for another site (slate, a feed) before giving up, in seconds.",
+        about: "How long kite waits for another site (a feed, an API) before giving up, in seconds.",
     },
     Setting {
         key: "sources.default_minutes",
@@ -572,18 +554,18 @@ mod tests {
         assert_eq!(status, StatusCode::OK);
         let rows = body["settings"].as_array().unwrap();
         assert_eq!(rows.len(), ALL.len());
-        let sync = rows
+        let hours = rows
             .iter()
-            .find(|r| r["key"] == "slate.sync_minutes")
+            .find(|r| r["key"] == "feed.today_hours")
             .unwrap();
-        assert_eq!(sync["value"], 15);
-        assert_eq!(sync["min"], 1);
+        assert_eq!(hours["value"], 24);
+        assert_eq!(hours["min"], 1);
 
         let (status, body) = app
             .request(
                 Method::PATCH,
                 "/api/settings",
-                Some(json!({"slate.sync_minutes": 30, "slate.token": "tok-123456"})),
+                Some(json!({"feed.today_hours": 30, "youtube.api_key": "tok-123456"})),
             )
             .await;
         assert_eq!(status, StatusCode::OK, "{body}");
@@ -591,14 +573,14 @@ mod tests {
         let (_, body) = app.get("/api/settings").await;
         let rows = body["settings"].as_array().unwrap();
         let get = |k: &str| rows.iter().find(|r| r["key"] == k).unwrap().clone();
-        assert_eq!(get("slate.sync_minutes")["value"], 30);
-        assert_eq!(get("slate.token")["set"], true);
+        assert_eq!(get("feed.today_hours")["value"], 30);
+        assert_eq!(get("youtube.api_key")["set"], true);
 
         let (status, body) = app
             .request(
                 Method::PATCH,
                 "/api/settings",
-                Some(json!({"slate.sync_minutes": 0})),
+                Some(json!({"feed.today_hours": 0})),
             )
             .await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
@@ -606,7 +588,7 @@ mod tests {
             body["error"]["message"]
                 .as_str()
                 .unwrap()
-                .contains("from 1 to 1440")
+                .contains("from 1 to 720")
         );
     }
 
@@ -626,7 +608,7 @@ mod tests {
             .request_with(
                 Method::PATCH,
                 "/api/settings",
-                Some(json!({"slate.sync_minutes": 5})),
+                Some(json!({"feed.today_hours": 5})),
                 &read,
             )
             .await;

@@ -581,8 +581,8 @@ pub(crate) mod tests {
                 ("chess", "Chess", "someday"),
             ] {
                 c.execute(
-                    "INSERT INTO interests (id, name, state, synced_at, enabled)
-                     VALUES (?1, ?2, ?3, 0, ?3 = 'active')",
+                    "INSERT INTO interests (id, name, enabled)
+                     VALUES (?1, ?2, ?3 = 'active')",
                     params![id, name, state],
                 )?;
             }

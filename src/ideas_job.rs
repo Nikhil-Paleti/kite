@@ -33,7 +33,6 @@ pub fn prompt(interest: &Value, week: &[Value], open: &[Value], most: i64) -> St
         "interest": {
             "name": interest["name"],
             "why": interest["why"],
-            "notes": interest["notes"],
         },
         "most_ideas": most,
         "open_ideas": open.iter().map(|i| &i["title"]).collect::<Vec<_>>(),
@@ -97,7 +96,7 @@ pub async fn ideas_once(state: &AppState) -> anyhow::Result<Option<usize>> {
         if most == 0 {
             return anyhow::Ok(0);
         }
-        let interests = state.db.call(|c| Ok(crate::slate::list(c)?)).await?;
+        let interests = state.db.call(|c| Ok(crate::interests::list(c)?)).await?;
         for interest in interests.into_iter().filter(|i| i["on"] == true) {
             let id = interest["id"].as_str().unwrap_or_default().to_owned();
             let id2 = id.clone();
@@ -213,7 +212,7 @@ mod tests {
         let app = TestApp::new().await;
         let now = now_ms();
         app.state_db(move |c| {
-            c.execute_batch("INSERT INTO interests (id, name, state, synced_at) VALUES ('rust', 'Rust', 'active', 0)").unwrap();
+            c.execute_batch("INSERT INTO interests (id, name) VALUES ('rust', 'Rust')").unwrap();
             c.execute(
                 "INSERT INTO items (id, url, link, title, kind, found_at) VALUES (1, 'u1', 'https://a.example/1', 'Rust 2024', 'rss', ?1)",
                 [now],

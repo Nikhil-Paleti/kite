@@ -1,20 +1,19 @@
-//! Your interests in kite: the ones read from slate and the ones you add
-//! here, each switched on or off. kite fetches, scores and makes ideas only
-//! for the ones switched on.
+//! Your interests, kept in kite, each switched on or off. kite fetches,
+//! scores and makes ideas only for the ones switched on.
 //!
-//! `POST /api/interests` adds one in kite (`{"name", "why"}`).
-//! `PATCH /api/interests/{id}` switches one on or off (`{"on": bool}`), and
-//! for one added in kite also changes its name or why.
-//! `DELETE /api/interests/{id}` removes one added in kite. Like an interest
-//! slate stops listing, it's kept out of sight, not deleted, so what kite
-//! found for it isn't orphaned.
+//! `GET /api/interests` lists them.
+//! `POST /api/interests` adds one (`{"name", "why"}`).
+//! `PATCH /api/interests/{id}` switches one on or off (`{"on": bool}`) or
+//! changes its name or why.
+//! `DELETE /api/interests/{id}` removes one. It's kept out of sight, not
+//! deleted, so what kite found for it isn't orphaned.
 
 use axum::extract::{Path, State};
-use axum::routing::patch;
+use axum::routing::{get, patch};
 use axum::{Json, Router};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Deserialize;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::error::{ApiError, ApiResult};
 use crate::{AppState, now_ms};
@@ -57,22 +56,49 @@ fn taken(c: &Connection, name: &str, except: &str) -> rusqlite::Result<bool> {
     .is_some())
 }
 
-/// Where an interest came from (`slate` or `kite`), if kite has it in sight.
-fn origin(c: &Connection, id: &str) -> rusqlite::Result<Option<String>> {
-    c.query_row(
-        "SELECT origin FROM interests WHERE id = ?1 AND gone = 0",
+/// Whether kite has this interest in sight.
+fn exists(c: &Connection, id: &str) -> rusqlite::Result<bool> {
+    Ok(c.query_row(
+        "SELECT 1 FROM interests WHERE id = ?1 AND gone = 0",
         [id],
-        |r| r.get(0),
+        |_| Ok(()),
     )
-    .optional()
+    .optional()?
+    .is_some())
+}
+
+/// Every interest in sight, in your order. `on` says whether kite fetches,
+/// scores and makes ideas for it.
+pub fn list(c: &Connection) -> rusqlite::Result<Vec<Value>> {
+    c.prepare(
+        "SELECT id, name, why,
+                (SELECT json_group_array(term) FROM
+                    (SELECT term FROM watch_terms w WHERE w.interest_id = interests.id
+                     ORDER BY position)),
+                enabled
+         FROM interests
+         WHERE gone = 0
+         ORDER BY position = '', position, name COLLATE NOCASE",
+    )?
+    .query_map([], |r| {
+        Ok(json!({
+            "id": r.get::<_, String>(0)?,
+            "name": r.get::<_, String>(1)?,
+            "why": r.get::<_, String>(2)?,
+            "watch_terms": serde_json::from_str::<Value>(&r.get::<_, String>(3)?)
+                .unwrap_or(json!([])),
+            "on": r.get::<_, bool>(4)?,
+        }))
+    })?
+    .collect()
 }
 
 /// One interest as `GET /api/interests` shows it.
 fn one(c: &Connection, id: &str) -> rusqlite::Result<Option<Value>> {
-    Ok(crate::slate::list(c)?.into_iter().find(|i| i["id"] == id))
+    Ok(list(c)?.into_iter().find(|i| i["id"] == id))
 }
 
-/// Adds an interest in kite, switched on. Returns its id.
+/// Adds an interest, switched on. Returns its id.
 pub fn add(c: &Connection, name: &str, why: &str, now: i64) -> Result<String, ApiError> {
     let name = clean_name(name)?;
     let why = clean_why(why)?;
@@ -94,15 +120,14 @@ pub fn add(c: &Connection, name: &str, why: &str, now: i64) -> Result<String, Ap
         n += 1;
     };
     c.execute(
-        "INSERT INTO interests (id, name, why, state, synced_at, origin, enabled)
-         VALUES (?1, ?2, ?3, 'active', ?4, 'kite', 1)",
-        params![id, name, why, now],
+        "INSERT INTO interests (id, name, why, enabled) VALUES (?1, ?2, ?3, 1)",
+        params![id, name, why],
     )?;
     Ok(id)
 }
 
 #[derive(Deserialize)]
-pub(crate) struct New {
+struct New {
     name: String,
     #[serde(default)]
     why: String,
@@ -116,20 +141,27 @@ struct Change {
 }
 
 pub fn routes() -> Router<AppState> {
-    Router::new().route(
-        "/api/interests/{id}",
-        patch(change_route).delete(remove_route),
-    )
+    Router::new()
+        .route("/api/interests", get(show).post(add_route))
+        .route(
+            "/api/interests/{id}",
+            patch(change_route).delete(remove_route),
+        )
 }
 
 fn missing() -> ApiError {
     ApiError::NotFound("kite has no such interest".into())
 }
 
-pub(crate) async fn add_route(
-    State(state): State<AppState>,
-    Json(body): Json<New>,
-) -> ApiResult<Json<Value>> {
+async fn show(State(state): State<AppState>) -> ApiResult<Json<Value>> {
+    let body = state
+        .db
+        .call(|c| Ok(json!({ "interests": list(c)? })))
+        .await?;
+    Ok(Json(body))
+}
+
+async fn add_route(State(state): State<AppState>, Json(body): Json<New>) -> ApiResult<Json<Value>> {
     let got = state
         .db
         .call(move |c| {
@@ -150,13 +182,8 @@ async fn change_route(
     let got = state
         .db
         .call(move |c| {
-            let Some(from) = origin(c, &id)? else {
+            if !exists(c, &id)? {
                 return Ok(Err(missing()));
-            };
-            if from != "kite" && (body.name.is_some() || body.why.is_some()) {
-                return Ok(Err(ApiError::BadRequest(
-                    "this interest comes from slate: change its name or why there".into(),
-                )));
             }
             let name = match body.name.as_deref().map(clean_name).transpose() {
                 Ok(n) => n,
@@ -206,15 +233,8 @@ async fn remove_route(
     state
         .db
         .call(move |c| {
-            match origin(c, &id)?.as_deref() {
-                None => return Ok(Err(missing())),
-                Some("kite") => {}
-                Some(_) => {
-                    return Ok(Err(ApiError::BadRequest(
-                        "this interest comes from slate: switch it off here, or remove it in slate"
-                            .into(),
-                    )));
-                }
+            if !exists(c, &id)? {
+                return Ok(Err(missing()));
             }
             c.execute("UPDATE interests SET gone = 1 WHERE id = ?1", [&id])?;
             Ok(Ok(serde_json::json!({ "id": id, "removed": true })))
@@ -232,18 +252,15 @@ mod tests {
     async fn app() -> TestApp {
         let app = TestApp::new().await;
         app.state_db(|c| {
-            c.execute_batch(
-                "INSERT INTO interests (id, name, state, synced_at, enabled) VALUES
-                    ('rust', 'Rust', 'active', 0, 1)",
-            )
-            .unwrap();
+            c.execute_batch("INSERT INTO interests (id, name) VALUES ('rust', 'Rust')")
+                .unwrap();
         })
         .await;
         app
     }
 
     #[tokio::test]
-    async fn adds_changes_and_removes_its_own_interests() {
+    async fn adds_changes_and_removes_interests() {
         let app = app().await;
         let (status, body) = app
             .request(
@@ -254,7 +271,6 @@ mod tests {
             .await;
         assert_eq!(status, StatusCode::OK, "{body}");
         assert_eq!(body["name"], "Bread baking");
-        assert_eq!(body["from"], "kite");
         assert_eq!(body["on"], true);
         let id = body["id"].as_str().unwrap().to_owned();
 
@@ -300,30 +316,24 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn slate_interests_only_switch() {
+    async fn every_interest_changes_and_goes() {
         let app = app().await;
         let (status, body) = app
             .request(
                 Method::PATCH,
                 "/api/interests/rust",
-                Some(json!({"on": false})),
+                Some(json!({"on": false, "why": "I write it daily"})),
             )
             .await;
         assert_eq!(status, StatusCode::OK, "{body}");
-        assert_eq!(body["on"], false);
-        assert_eq!(body["from"], "slate");
-        let (status, _) = app
-            .request(
-                Method::PATCH,
-                "/api/interests/rust",
-                Some(json!({"name": "Go"})),
-            )
-            .await;
-        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(
+            (body["on"].clone(), body["why"].clone()),
+            (json!(false), json!("I write it daily"))
+        );
         let (status, _) = app
             .request(Method::DELETE, "/api/interests/rust", None)
             .await;
-        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(status, StatusCode::OK);
         let (status, _) = app
             .request(
                 Method::PATCH,

@@ -192,8 +192,8 @@ mod tests {
         .await;
         app.state_db(|c| {
             c.execute_batch(
-                "INSERT INTO interests (id, name, state, synced_at) VALUES
-                    ('rust', 'Rust', 'active', 0), ('gpu', 'GPU kernels', 'active', 0)",
+                "INSERT INTO interests (id, name) VALUES
+                    ('rust', 'Rust'), ('gpu', 'GPU kernels')",
             )
             .unwrap();
             crate::watch::set(c, "gpu", &["CUDA".into(), "triton".into()]).unwrap();

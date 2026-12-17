@@ -18,7 +18,6 @@ pub mod quota;
 pub mod same_site;
 pub mod scorer;
 pub mod settings;
-pub mod slate;
 pub mod sources;
 #[cfg(test)]
 pub(crate) mod testutil;
@@ -39,7 +38,7 @@ use crate::db::Db;
 #[derive(Clone)]
 pub struct AppState {
     pub db: Db,
-    /// For calls to other sites (slate, feeds). Each call sets its own
+    /// For calls to other sites (feeds, APIs). Each call sets its own
     /// timeout from the `http.timeout_seconds` setting.
     pub http: reqwest::Client,
     /// Wakes the source scheduler when sources change.
@@ -102,7 +101,6 @@ pub(crate) fn build(state: AppState, auth: auth::Auth, extra: Router<AppState>) 
     let api = Router::new()
         .route("/api/me", get(auth::me))
         .merge(settings::routes())
-        .merge(slate::routes())
         .merge(watch::routes())
         .merge(interests::routes())
         .merge(sources::routes())
