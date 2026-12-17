@@ -135,7 +135,7 @@ pub async fn get_text(state: &AppState, url: &str, timeout: Duration) -> anyhow:
 }
 
 /// A reqwest error without the address repeated.
-fn short(e: &reqwest::Error) -> String {
+pub(crate) fn short(e: &reqwest::Error) -> String {
     if e.is_timeout() {
         "it took too long".into()
     } else if e.is_connect() {

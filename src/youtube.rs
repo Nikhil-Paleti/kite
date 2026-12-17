@@ -7,56 +7,24 @@
 use std::time::Duration;
 
 use anyhow::{Context, bail};
-use rusqlite::{Connection, params};
+use rusqlite::Connection;
 use serde_json::Value;
 
 use crate::feed::{clip, plain};
 use crate::items::{Found, Matcher};
+use crate::quota::utc_now;
 use crate::{AppState, settings};
 
 const API: &str = "youtube";
 
-fn utc_now() -> chrono::DateTime<chrono::Utc> {
-    chrono::DateTime::from_timestamp_millis(crate::now_ms()).unwrap_or_default()
-}
-
-fn today() -> String {
-    utc_now().format("%Y-%m-%d").to_string()
-}
-
 /// Takes one call from today's allowance, or says there's none left.
 pub fn take_call(c: &Connection, cap: i64) -> rusqlite::Result<bool> {
-    let day = today();
-    let used: i64 = c
-        .query_row(
-            "SELECT calls FROM api_calls WHERE api = ?1 AND day = ?2",
-            params![API, day],
-            |r| r.get(0),
-        )
-        .unwrap_or(0);
-    if used >= cap {
-        return Ok(false);
-    }
-    c.execute(
-        "INSERT INTO api_calls (api, day, calls) VALUES (?1, ?2, 1)
-         ON CONFLICT (api, day) DO UPDATE SET calls = calls + 1",
-        params![API, day],
-    )?;
-    c.execute(
-        "DELETE FROM api_calls WHERE api = ?1 AND day < ?2",
-        params![API, day],
-    )?;
-    Ok(true)
+    Ok(crate::quota::take(c, API, 1, cap)? == 1)
 }
 
 /// Today's calls so far.
 pub fn calls_today(c: &Connection) -> rusqlite::Result<i64> {
-    Ok(c.query_row(
-        "SELECT calls FROM api_calls WHERE api = ?1 AND day = ?2",
-        params![API, today()],
-        |r| r.get(0),
-    )
-    .unwrap_or(0))
+    crate::quota::used(c, API)
 }
 
 fn video(v: &Value, max_text: usize, interest: &str) -> Option<Found> {

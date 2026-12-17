@@ -200,6 +200,51 @@ pub const ALL: &[Setting] = &[
         about: "How many days kite keeps items you haven't saved. 0 keeps them forever.",
     },
     Setting {
+        key: "scoring.mode",
+        kind: Kind::Choice(&["off", "mcp", "endpoint"]),
+        default: r#""mcp""#,
+        about: "Who scores and summarizes items. mcp: an agent you schedule (like a Claude run) does it over kite's MCP server. endpoint: kite asks the model at scoring.endpoint_url itself. off: nobody; items show unscored.",
+    },
+    Setting {
+        key: "scoring.endpoint_url",
+        kind: Kind::Url,
+        default: r#""""#,
+        about: "For endpoint scoring: the base address of any OpenAI-compatible API, like https://api.example.com/v1. kite posts to its /chat/completions.",
+    },
+    Setting {
+        key: "scoring.endpoint_key",
+        kind: Kind::Secret,
+        default: r#""""#,
+        about: "For endpoint scoring: the API key, sent as a bearer token. Empty for an endpoint that needs none.",
+    },
+    Setting {
+        key: "scoring.model",
+        kind: Kind::Text,
+        default: r#""""#,
+        about: "For endpoint scoring: the model name the endpoint expects.",
+    },
+    Setting {
+        key: "scoring.every_minutes",
+        kind: Kind::Int { min: 1, max: 10080 },
+        default: "60",
+        about: "For endpoint scoring: how often kite scores what's new, in minutes.",
+    },
+    Setting {
+        key: "scoring.items_per_request",
+        kind: Kind::Int { min: 1, max: 100 },
+        default: "20",
+        about: "For endpoint scoring: how many items go to the model in one request.",
+    },
+    Setting {
+        key: "scoring.daily_items",
+        kind: Kind::Int {
+            min: 0,
+            max: 1000000,
+        },
+        default: "300",
+        about: "For endpoint scoring: the most items kite sends to the model in a day (UTC), to cap what it costs. 0 sends none.",
+    },
+    Setting {
         key: "scoring.feedback_examples",
         kind: Kind::Int { min: 0, max: 100 },
         default: "10",

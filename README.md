@@ -79,6 +79,18 @@ settings: `noise.blocked_domains`, `noise.blocked_words` and
 keeps only items that fit an interest. Items you haven't saved are deleted
 after `items.keep_days`.
 
+## Scoring
+
+`scoring.mode` says who scores and summarizes items:
+
+- `mcp` (the default): an agent you schedule, like an hourly Claude run, reads
+  `list_items` and writes `score_items` over the MCP server.
+- `endpoint`: kite asks a model itself, at any OpenAI-compatible API. Set
+  `scoring.endpoint_url` (like `https://api.example.com/v1`), `scoring.model`,
+  and `scoring.endpoint_key` if it needs one. `scoring.daily_items` caps how
+  many items go to the model in a day.
+- `off`: items stay unscored.
+
 ## MCP
 
 kite is an MCP server at `/mcp` (Streamable HTTP, stateless, POST only), so a
