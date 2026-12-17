@@ -171,4 +171,38 @@ pub(crate) mod test {
         let (status, _) = app.request(Method::GET, "/mcp", None).await;
         assert_eq!(status, StatusCode::METHOD_NOT_ALLOWED);
     }
+
+    #[tokio::test]
+    async fn read_only_tokens_only_read() {
+        let app = TestApp::with_proxy().await;
+        let agent = |scope| {
+            [
+                ("X-Auth-User", crate::testutil::OWNER),
+                ("X-Auth-Agent", "scorer"),
+                ("X-Auth-Scope", scope),
+            ]
+        };
+        let call = |name: &str| json!({ "name": name, "arguments": { "id": 1, "read": true } });
+        let body = rpc(&app, "tools/call", call("mark_item"), &agent("read")).await;
+        assert_eq!(body["result"]["isError"], true);
+        assert!(
+            body["result"]["content"][0]["text"]
+                .as_str()
+                .unwrap()
+                .contains("read-only")
+        );
+        let body = rpc(&app, "tools/call", call("mark_item"), &agent("read-write")).await;
+        assert_eq!(
+            body["result"]["content"][0]["text"], "kite has no item 1",
+            "allowed, then not found"
+        );
+        let body = rpc(
+            &app,
+            "tools/call",
+            json!({ "name": "get_item", "arguments": { "id": 1 } }),
+            &agent("read"),
+        )
+        .await;
+        assert_eq!(body["result"]["content"][0]["text"], "kite has no item 1");
+    }
 }

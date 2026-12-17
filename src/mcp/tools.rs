@@ -70,6 +70,27 @@ pub const TOOLS: &[Tool] = &[
         schema: get_item_schema,
         writes: false,
     },
+    Tool {
+        name: "score_items",
+        title: "Score items",
+        description: "Saves scores for items under interests, all or none, up to 100 at a \
+        time. Each score: item (id), interest (id), score from 0 (not worth the owner's time) \
+        to 10 (drop everything), summary (two or three plain sentences on what the item says) \
+        and why (one sentence on how it bears on the interest, in terms of why the owner \
+        cares). Scoring an item under an interest it isn't filed under files it there. \
+        Scoring again replaces the old score.",
+        schema: score_items_schema,
+        writes: true,
+    },
+    Tool {
+        name: "mark_item",
+        title: "Mark an item",
+        description: "Marks an item read or unread, saved or not, hidden or not, or sets the \
+        owner's thumbs (feedback 1 up, -1 down, 0 neither). Leave out what shouldn't \
+        change. Only do this when the owner asks.",
+        schema: mark_item_schema,
+        writes: true,
+    },
 ];
 
 fn no_args() -> Value {
@@ -95,6 +116,50 @@ fn get_item_schema() -> Value {
     json!({
         "type": "object",
         "properties": { "id": { "type": "integer" } },
+        "required": ["id"],
+        "additionalProperties": false,
+    })
+}
+
+/// The most scores one call takes.
+const SCORES_PER_CALL: usize = 100;
+
+fn score_items_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "scores": {
+                "type": "array",
+                "maxItems": SCORES_PER_CALL,
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "item": { "type": "integer" },
+                        "interest": { "type": "string" },
+                        "score": { "type": "number", "minimum": 0, "maximum": 10 },
+                        "summary": { "type": "string" },
+                        "why": { "type": "string" },
+                    },
+                    "required": ["item", "interest", "score"],
+                    "additionalProperties": false,
+                },
+            },
+        },
+        "required": ["scores"],
+        "additionalProperties": false,
+    })
+}
+
+fn mark_item_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "id": { "type": "integer" },
+            "read": { "type": "boolean" },
+            "saved": { "type": "boolean" },
+            "hidden": { "type": "boolean" },
+            "feedback": { "type": "integer", "enum": [-1, 0, 1] },
+        },
         "required": ["id"],
         "additionalProperties": false,
     })
@@ -183,8 +248,10 @@ pub async fn call(
     })
 }
 
-async fn run(state: &AppState, _caller: &Caller, name: &str, args: Value) -> ToolResult {
+async fn run(state: &AppState, caller: &Caller, name: &str, args: Value) -> ToolResult {
     match name {
+        "score_items" => score_items(state, caller, args).await,
+        "mark_item" => mark_item(state, args).await,
         "list_interests" => list_interests(state).await,
         "list_items" => list_items(state, args).await,
         "get_item" => get_item(state, args).await,
@@ -213,10 +280,10 @@ pub fn str_arg<'a>(args: &'a Value, key: &str) -> Result<Option<&'a str>, ToolEr
 }
 
 async fn list_interests(state: &AppState) -> ToolResult {
-    let per_side = 5;
     Ok(state
         .db
         .call(move |c| {
+            let per_side = crate::settings::int(c, "scoring.feedback_examples")?;
             let interests: Vec<Value> = crate::slate::list(c)?
                 .into_iter()
                 .filter(|i| i["state"] == "active")
@@ -282,6 +349,42 @@ async fn get_item(state: &AppState, args: Value) -> ToolResult {
     state
         .db
         .call(move |c| Ok(items::get(c, id)?))
+        .await?
+        .ok_or_else(|| ToolError(format!("kite has no item {id}")))
+}
+
+/// Who a score is from: the agent's name, or the person when one calls.
+pub fn scorer(caller: &Caller) -> String {
+    caller.agent().unwrap_or(&caller.user).to_owned()
+}
+
+async fn score_items(state: &AppState, caller: &Caller, args: Value) -> ToolResult {
+    let scores: Vec<items::Score> = serde_json::from_value(args["scores"].clone())
+        .map_err(|e| ToolError(format!("scores: {e}")))?;
+    if scores.len() > SCORES_PER_CALL {
+        return Err(ToolError(format!(
+            "send {SCORES_PER_CALL} scores at most per call"
+        )));
+    }
+    let by = scorer(caller);
+    let now = crate::now_ms();
+    let saved = state
+        .db
+        .call(move |c| items::save_scores(c, &scores, &by, now))
+        .await?;
+    Ok(json!({ "saved": saved }))
+}
+
+async fn mark_item(state: &AppState, mut args: Value) -> ToolResult {
+    let id = int_arg(&args, "id")?.ok_or_else(|| ToolError("mark_item needs id".into()))?;
+    if let Some(o) = args.as_object_mut() {
+        o.remove("id");
+    }
+    let m: items::Mark = serde_json::from_value(args).map_err(|e| ToolError(e.to_string()))?;
+    let now = crate::now_ms();
+    state
+        .db
+        .call(move |c| items::mark(c, id, &m, now))
         .await?
         .ok_or_else(|| ToolError(format!("kite has no item {id}")))
 }
@@ -381,5 +484,65 @@ mod tests {
         let (err, got) = tool(&app, "list_items", json!({ "stat": "all" })).await;
         assert!(err);
         assert!(got.as_str().unwrap().contains("takes no argument \"stat\""));
+    }
+
+    #[tokio::test]
+    async fn scores_and_marks_items() {
+        let app = app_with_items().await;
+        let (_, got) = tool(&app, "list_items", json!({ "interest": "rust" })).await;
+        let id = got["items"][0]["id"].as_i64().unwrap();
+        let scores = json!({ "scores": [
+            { "item": id, "interest": "rust", "score": 8, "summary": "Rust 2024 is out.", "why": "You write Rust." },
+            { "item": id, "interest": "gpu", "score": 1 },
+        ]});
+        let (err, got) = tool(&app, "score_items", scores).await;
+        assert!(!err, "{got}");
+        assert_eq!(got["saved"], 2);
+        let (_, got) = tool(&app, "list_items", json!({ "interest": "rust" })).await;
+        assert_eq!(
+            got["items"].as_array().unwrap().len(),
+            0,
+            "nothing left to score"
+        );
+        let (_, got) = tool(&app, "get_item", json!({ "id": id })).await;
+        let rust = got["interests"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|i| i["id"] == "rust")
+            .unwrap()
+            .clone();
+        assert_eq!(rust["score"], 8.0);
+        assert_eq!(rust["scored_by"], "dev");
+
+        let (err, got) = tool(
+            &app,
+            "score_items",
+            json!({ "scores": [{ "item": id, "interest": "rust", "score": 12 }] }),
+        )
+        .await;
+        assert!(err);
+        assert_eq!(got, "score 1: score goes from 0 to 10");
+        let (err, _) = tool(
+            &app,
+            "score_items",
+            json!({ "scores": [{ "item": id, "interest": "rust", "score": 1, "extra": 1 }] }),
+        )
+        .await;
+        assert!(err);
+
+        let (err, got) = tool(
+            &app,
+            "mark_item",
+            json!({ "id": id, "saved": true, "feedback": -1 }),
+        )
+        .await;
+        assert!(!err, "{got}");
+        assert_eq!(
+            (got["saved"].clone(), got["feedback"].clone()),
+            (json!(true), json!(-1))
+        );
+        let (err, _) = tool(&app, "mark_item", json!({ "id": 999, "read": true })).await;
+        assert!(err);
     }
 }

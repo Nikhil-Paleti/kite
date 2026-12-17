@@ -91,6 +91,8 @@ read tools.
 | `list_interests` | Active interests with why, notes, watch terms, how many items wait, and thumbs up/down titles |
 | `list_items` | Items newest first, by state (`unscored`, `unread`, `saved`, `hidden`, `all`), interest, kind or time |
 | `get_item` | One item in full |
+| `score_items` | Saves 0-10 scores with a summary and why, per item and interest, up to 100 at a time; records who scored |
+| `mark_item` | Read, saved, hidden, thumbs up or down |
 
 ## Login
 

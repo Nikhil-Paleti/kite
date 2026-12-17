@@ -416,6 +416,123 @@ pub fn feedback_examples(
     Ok(json!({ "liked": side(1)?, "disliked": side(-1)? }))
 }
 
+/// One score an agent or the endpoint scorer gives an item under an
+/// interest: 0 (not worth your time) to 10 (drop everything).
+#[derive(Debug, Clone, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Score {
+    pub item: i64,
+    pub interest: String,
+    pub score: f64,
+    #[serde(default)]
+    pub summary: String,
+    #[serde(default)]
+    pub why: String,
+}
+
+/// The most a summary or reason may hold, so one runaway answer can't fill
+/// the database.
+pub const SCORE_TEXT_MAX: usize = 4000;
+
+/// Saves scores, all or none. A score for an item not yet filed under the
+/// interest files it there. `by` is who scored: an agent's name or the
+/// endpoint's model.
+pub fn save_scores(
+    c: &mut Connection,
+    scores: &[Score],
+    by: &str,
+    now: i64,
+) -> anyhow::Result<usize> {
+    let tx = c.transaction()?;
+    for (n, s) in scores.iter().enumerate() {
+        let at = |m: &str| anyhow::anyhow!("score {}: {m}", n + 1);
+        if !(0.0..=10.0).contains(&s.score) {
+            return Err(at("score goes from 0 to 10"));
+        }
+        if s.summary.chars().count() > SCORE_TEXT_MAX || s.why.chars().count() > SCORE_TEXT_MAX {
+            return Err(at(&format!(
+                "summary and why hold {SCORE_TEXT_MAX} characters at most"
+            )));
+        }
+        let item: bool = tx
+            .query_row("SELECT 1 FROM items WHERE id = ?1", [s.item], |_| Ok(true))
+            .optional()?
+            .unwrap_or(false);
+        if !item {
+            return Err(at(&format!("kite has no item {}", s.item)));
+        }
+        let interest: bool = tx
+            .query_row(
+                "SELECT 1 FROM interests WHERE id = ?1",
+                [&s.interest],
+                |_| Ok(true),
+            )
+            .optional()?
+            .unwrap_or(false);
+        if !interest {
+            return Err(at(&format!("kite has no interest {:?}", s.interest)));
+        }
+        tx.execute(
+            "INSERT INTO item_interests (item_id, interest_id, score, summary, why, scored_by, scored_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+             ON CONFLICT (item_id, interest_id) DO UPDATE SET score = ?3, summary = ?4,
+                why = ?5, scored_by = ?6, scored_at = ?7",
+            params![s.item, s.interest, s.score, s.summary.trim(), s.why.trim(), by, now],
+        )?;
+    }
+    tx.commit()?;
+    Ok(scores.len())
+}
+
+/// What you or an agent did with an item. `None` leaves a field as it is.
+#[derive(Debug, Default, Clone, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Mark {
+    pub read: Option<bool>,
+    pub saved: Option<bool>,
+    pub hidden: Option<bool>,
+    /// 1 thumbs up, -1 thumbs down, 0 neither.
+    pub feedback: Option<i64>,
+}
+
+/// Applies a mark and returns the item as it now stands, or `None` if
+/// there's no such item.
+pub fn mark(
+    c: &Connection,
+    id: i64,
+    m: &Mark,
+    now: i64,
+) -> anyhow::Result<Option<serde_json::Value>> {
+    if let Some(f) = m.feedback
+        && !(-1..=1).contains(&f)
+    {
+        anyhow::bail!("feedback is 1 (thumbs up), -1 (thumbs down) or 0 (neither)");
+    }
+    let at = |on: Option<bool>| on.map(|on| on.then_some(now));
+    let changed = c.execute(
+        "UPDATE items SET
+            read_at = CASE WHEN ?2 THEN ?3 ELSE read_at END,
+            saved_at = CASE WHEN ?4 THEN ?5 ELSE saved_at END,
+            hidden_at = CASE WHEN ?6 THEN ?7 ELSE hidden_at END,
+            feedback = coalesce(?8, feedback)
+         WHERE id = ?1",
+        params![
+            id,
+            m.read.is_some(),
+            at(m.read).flatten(),
+            m.saved.is_some(),
+            at(m.saved).flatten(),
+            m.hidden.is_some(),
+            at(m.hidden).flatten(),
+            m.feedback,
+        ],
+    )?;
+    if changed == 0 {
+        return Ok(None);
+    }
+    Ok(get(c, id)?)
+}
+
 /// Deletes items older than `items.keep_days` that you didn't save.
 pub fn prune(c: &Connection, now: i64) -> rusqlite::Result<usize> {
     let days = settings::int(c, "items.keep_days")?;
@@ -634,6 +751,119 @@ pub(crate) mod tests {
                 [],
             )?;
             assert_eq!(prune(c, 1000 * day)?, 0);
+            Ok(())
+        })
+        .await
+        .unwrap();
+    }
+
+    #[tokio::test]
+    async fn scores_and_marks() {
+        let db = db_with_interests().await;
+        db.call(|c| {
+            let from = From {
+                source_id: None,
+                kind: "rss",
+                interest: None,
+                only_matching: false,
+            };
+            store(
+                c,
+                &from,
+                vec![found("https://a.example/1", "Rust news")],
+                &Rules::default(),
+                1,
+            )
+            .unwrap();
+            let id: i64 = c
+                .query_row("SELECT id FROM items", [], |r| r.get(0))
+                .unwrap();
+            let interest: String = c
+                .query_row("SELECT id FROM interests LIMIT 1", [], |r| r.get(0))
+                .unwrap();
+            let good = Score {
+                item: id,
+                interest: interest.clone(),
+                score: 7.5,
+                summary: " Short. ".into(),
+                why: "Fits.".into(),
+            };
+            let bad = Score {
+                score: 11.0,
+                ..good.clone()
+            };
+            let err = save_scores(c, &[good.clone(), bad], "agent", 5).unwrap_err();
+            assert_eq!(err.to_string(), "score 2: score goes from 0 to 10");
+            let none: i64 = c
+                .query_row(
+                    "SELECT count(*) FROM item_interests WHERE score IS NOT NULL",
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            assert_eq!(none, 0, "all or nothing");
+            assert_eq!(save_scores(c, &[good], "agent", 5).unwrap(), 1);
+            let item = get(c, id).unwrap().unwrap();
+            let filed = item["interests"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|i| i["id"] == interest.as_str())
+                .unwrap();
+            assert_eq!(filed["score"], 7.5);
+            assert_eq!(filed["summary"], "Short.");
+            assert_eq!(filed["scored_by"], "agent");
+            let missing = Score {
+                item: 999,
+                interest,
+                score: 1.0,
+                summary: String::new(),
+                why: String::new(),
+            };
+            assert!(save_scores(c, &[missing], "a", 5).is_err());
+
+            let m = Mark {
+                saved: Some(true),
+                feedback: Some(1),
+                ..Mark::default()
+            };
+            let item = mark(c, id, &m, 9).unwrap().unwrap();
+            assert_eq!(
+                (
+                    item["saved"].clone(),
+                    item["feedback"].clone(),
+                    item["read"].clone()
+                ),
+                (json!(true), json!(1), json!(false))
+            );
+            let item = mark(
+                c,
+                id,
+                &Mark {
+                    saved: Some(false),
+                    ..Mark::default()
+                },
+                10,
+            )
+            .unwrap()
+            .unwrap();
+            assert_eq!(
+                (item["saved"].clone(), item["feedback"].clone()),
+                (json!(false), json!(1))
+            );
+            assert!(
+                mark(
+                    c,
+                    id,
+                    &Mark {
+                        feedback: Some(2),
+                        ..Mark::default()
+                    },
+                    10
+                )
+                .is_err()
+            );
+            assert!(mark(c, 999, &Mark::default(), 10).unwrap().is_none());
             Ok(())
         })
         .await

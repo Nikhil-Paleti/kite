@@ -181,6 +181,12 @@ pub const ALL: &[Setting] = &[
         default: "90",
         about: "How many days kite keeps items you haven't saved. 0 keeps them forever.",
     },
+    Setting {
+        key: "scoring.feedback_examples",
+        kind: Kind::Int { min: 0, max: 100 },
+        default: "10",
+        about: "How many liked and how many disliked titles per interest a scorer sees, to learn your taste.",
+    },
 ];
 
 fn find<'a>(all: &'a [Setting], key: &str) -> Option<&'a Setting> {
