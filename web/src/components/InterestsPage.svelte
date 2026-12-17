@@ -69,6 +69,7 @@
 
 <div class="page">
   <PageHeader
+    class="flush"
     title="Interests"
     description="kite reads, scores and makes ideas only for the interests that are on. Press one to switch it."
   >

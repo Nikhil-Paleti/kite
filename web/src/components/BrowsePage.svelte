@@ -10,7 +10,7 @@
 </script>
 
 <div class="page">
-  <PageHeader title="Browse" />
+  <PageHeader class="flush" title="Browse" />
   <nav class="places" aria-label="Places">
     <Nav {router} {counts} />
   </nav>

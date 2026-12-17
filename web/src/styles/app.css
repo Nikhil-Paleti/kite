@@ -37,3 +37,21 @@ body {
 #app {
   height: 100%;
 }
+
+/*
+ * mica's PageHeader paints its own background and a bottom line, made for
+ * pages that sit on mica's base colour. kite's pages sit on the raised
+ * surface, so that background showed as a darker box behind every title.
+ * Here the title, description and actions sit straight on the page.
+ */
+.mica-page-header {
+  background: transparent;
+  border-bottom: 0;
+}
+
+/* On pages whose content (cards, fields) has no padding of its own, the
+   header's text lines up with the content's left edge. */
+.mica-page-header.flush .mica-page-header-bar,
+.mica-page-header.flush .mica-page-header-below {
+  padding-inline: 0;
+}

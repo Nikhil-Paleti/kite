@@ -196,7 +196,7 @@
 <div class="settings" class:phone={phone.current}>
   {#if !page || !phone.current}
     <nav class="side" aria-label="Settings pages">
-      {#if phone.current}<PageHeader title="Settings" />{/if}
+      {#if phone.current}<PageHeader class="flush" title="Settings" />{/if}
       <NavSection title="Settings">{@render pages(GENERAL)}</NavSection>
       <NavSection title="Sources">{@render pages(SOURCE_PAGES)}</NavSection>
     </nav>
@@ -210,7 +210,7 @@
           Settings
         </Button>
       {/if}
-      <PageHeader title={page.title} description={page.about}>
+      <PageHeader class="flush" title={page.title} description={page.about}>
         {#snippet actions()}{@render saveActions()}{/snippet}
       </PageHeader>
 
