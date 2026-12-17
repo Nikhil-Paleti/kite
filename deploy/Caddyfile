@@ -1,0 +1,76 @@
+# kite behind tessera, as one example of a login proxy: kite only reads
+# the headers named in kite.service. Add to the server's Caddyfile, next to
+# tessera's own sites. The (tessera) snippet is the one from tessera's
+# README ("Put an app behind tessera"); define it once and every app
+# imports it, so leave it out if slate's Caddyfile already has it.
+#
+# Every request to kite carries the proxy secret, so nothing but Caddy can
+# reach kite (KITE_PROXY_SECRET_FILE in kite.service). Caddy reads it from
+# the environment: put KITE_PROXY_SECRET=<the same secret> in an env file
+# that only root can read and load it in caddy.service (EnvironmentFile=).
+# Caddy's admin API can show its config, secret included, to any program on
+# the machine, so keep `admin off` or `admin unix//run/caddy-admin.sock` in
+# Caddy's global options.
+
+(tessera) {
+	# `route` keeps this order: drop the client's own identity headers, then ask tessera.
+	route {
+		request_header -X-Tessera-*
+		request_header -X_Tessera_*
+		forward_auth 127.0.0.1:7000 {
+			uri /verify
+			copy_headers X-Tessera-User X-Tessera-Via X-Tessera-Token X-Tessera-Scope
+		}
+	}
+}
+
+kite.example.com {
+	# Compress the web app and API answers.
+	encode zstd gzip
+
+	# MCP clients find tessera, their OAuth server, here.
+	handle /.well-known/oauth-protected-resource* {
+		reverse_proxy 127.0.0.1:7000
+	}
+
+	# The MCP server: bearer tokens only (tessera OAuth or agent tokens), no
+	# cookies. Needs https://kite.example.com in TESSERA_MCP_RESOURCES.
+	handle /mcp {
+		route {
+			request_header -X-Tessera-*
+			request_header -X_Tessera_*
+			forward_auth 127.0.0.1:7000 {
+				uri /verify/mcp
+				copy_headers X-Tessera-User X-Tessera-Via X-Tessera-Token X-Tessera-Scope
+			}
+		}
+		reverse_proxy 127.0.0.1:8002 {
+			header_up X-Kite-Proxy-Secret {$KITE_PROXY_SECRET}
+			# kite never needs the token or the session cookie itself.
+			header_up -Authorization
+			header_up Cookie "tessera_session=[^;]*;?\s*" ""
+		}
+	}
+
+	# The home-screen icon and the app manifest, with no login: iOS fetches
+	# them without cookies, and a sign-in page in their place leaves the
+	# icon blank. Exact paths only; kite serves them as plain files.
+	@public path /apple-touch-icon.png /manifest.webmanifest /icon.svg /icon-192.png /icon-512.png /icon-maskable-512.png
+	handle @public {
+		request_header -X-Tessera-*
+		request_header -X_Tessera_*
+		reverse_proxy 127.0.0.1:8002 {
+			header_up X-Kite-Proxy-Secret {$KITE_PROXY_SECRET}
+			header_up Cookie "tessera_session=[^;]*;?\s*" ""
+		}
+	}
+
+	handle {
+		import tessera
+		reverse_proxy 127.0.0.1:8002 {
+			header_up X-Kite-Proxy-Secret {$KITE_PROXY_SECRET}
+			# The session cookie opens every app; kite never needs it.
+			header_up Cookie "tessera_session=[^;]*;?\s*" ""
+		}
+	}
+}

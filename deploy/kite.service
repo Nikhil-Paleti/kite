@@ -1,0 +1,82 @@
+# systemd unit for kite on a server. Install with:
+#   sudo install -m 755 kite /usr/local/bin/kite
+#   sudo useradd --system --no-create-home --shell /usr/sbin/nologin kite
+#   sudo install -m 644 kite.service /etc/systemd/system/kite.service
+#   sudo systemctl daemon-reload && sudo systemctl enable --now kite
+#
+# The proxy secret (the same one Caddy sends), made once:
+#   sudo install -d -m 700 /etc/kite
+#   openssl rand -hex 32 | sudo tee /etc/kite/proxy-secret >/dev/null
+#   sudo chmod 600 /etc/kite/proxy-secret
+# systemd hands kite a private copy (LoadCredential), so the kite user
+# never needs to read /etc/kite.
+#
+# kite serves one person. Name them, exactly as the proxy does, in a
+# drop-in so this file stays generic:
+#   sudo systemctl edit kite
+#   [Service]
+#   Environment=KITE_OWNER=<your user name in the proxy>
+# kite won't start without KITE_OWNER.
+#
+# Everything else (slate's address and tokens, sources, scoring, API keys)
+# is a setting you change in the app, kept in kite's database.
+#
+# kite listens on loopback only; Caddy (deploy/Caddyfile) is the way in,
+# and a login service decides who gets through. This file and the Caddyfile
+# use tessera as the example; any proxy that can set a header works the
+# same way.
+
+[Unit]
+Description=kite interest feed
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=kite
+Group=kite
+ExecStart=/usr/local/bin/kite
+# The port deploy/Caddyfile sends kite's traffic to; any free loopback port.
+Environment=KITE_ADDR=127.0.0.1:8002
+Environment=KITE_DB=/var/lib/kite/kite.db
+LoadCredential=proxy-secret:/etc/kite/proxy-secret
+Environment=KITE_PROXY_SECRET_FILE=%d/proxy-secret
+# The headers tessera's forward_auth sets (deploy/Caddyfile). Another login
+# proxy names them differently; see the README.
+Environment=KITE_USER_HEADER=X-Tessera-User
+Environment=KITE_AGENT_HEADER=X-Tessera-Token
+Environment=KITE_SCOPE_HEADER=X-Tessera-Scope
+Restart=on-failure
+RestartSec=2
+
+# /var/lib/kite, owned by kite, mode 700.
+StateDirectory=kite
+StateDirectoryMode=0700
+UMask=0077
+
+# Unlike slate, kite reads the web (feeds, Hacker News, papers, YouTube,
+# slate, a scoring API), so it may make outbound connections. It still
+# needs nothing but its data directory on disk.
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectClock=true
+ProtectHostname=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,17 @@
+# Litestream streams kite's SQLite database to an S3-compatible bucket
+# (Cloudflare R2, for one) so a lost server loses at most a few seconds of
+# changes. Install at /etc/kite/litestream.yml. The bucket, endpoint and
+# keys come from /etc/kite/litestream.env (see deploy/litestream.env.example),
+# so this file needs no edits. kite's items can be fetched again; what this
+# keeps is your settings, sources, watch terms, marks and ideas.
+
+dbs:
+  - path: /var/lib/kite/kite.db
+    replicas:
+      - type: s3
+        bucket: ${KITE_BACKUP_BUCKET}
+        path: kite
+        endpoint: ${KITE_BACKUP_ENDPOINT}
+        region: auto
+        # Keep a week of snapshots and changes to restore from.
+        retention: 168h

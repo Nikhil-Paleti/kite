@@ -176,6 +176,12 @@ deploy/build.sh    # a static x86_64 Linux binary at ./kite, web app inside
 kite has no hosted CI: each pull request carries the output of
 `scripts/check.sh`.
 
+## Running it on a server
+
+[docs/setup.md](docs/setup.md) goes from a fresh build to a working feed:
+the systemd unit, Caddy with tessera (MCP included), connecting slate,
+sources, scoring and Litestream backups. The files are in `deploy/`.
+
 ## Licence
 
 [AGPL-3.0](LICENSE), like slate. Run, change and share kite freely. If you

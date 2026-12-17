@@ -1,0 +1,35 @@
+# Backs up kite's database with Litestream. Runs as the kite user so it
+# can read /var/lib/kite. Install with:
+#   sudo install -m 644 litestream.service /etc/systemd/system/kite-backup.service
+#   sudo systemctl daemon-reload && sudo systemctl enable --now kite-backup
+
+[Unit]
+Description=kite database backup (Litestream)
+After=kite.service network-online.target
+Wants=network-online.target
+
+[Service]
+User=kite
+Group=kite
+ExecStart=/usr/local/bin/litestream replicate -config /etc/kite/litestream.yml
+EnvironmentFile=/etc/kite/litestream.env
+Restart=on-failure
+RestartSec=5
+UMask=0077
+
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ReadWritePaths=/var/lib/kite
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictNamespaces=true
+LockPersonality=true
+RestrictSUIDSGID=true
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target
