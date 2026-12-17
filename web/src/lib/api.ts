@@ -162,6 +162,12 @@ export class Api {
     return this.json('/api/interests/sync', { method: 'POST' });
   }
 
+  /** Replaces an interest's watch terms; returns them as kite kept them. */
+  async setWatchTerms(interest: string, terms: string[]): Promise<string[]> {
+    const path = `/api/interests/${encodeURIComponent(interest)}/watch-terms`;
+    return (await this.json<{ watch_terms: string[] }>(path, { method: 'PUT', body: { terms } })).watch_terms;
+  }
+
   counts(): Promise<Counts> {
     return this.json('/api/feed/counts');
   }
