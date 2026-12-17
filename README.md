@@ -5,10 +5,9 @@ kite reads your [slate](https://github.com/Nikhil-Paleti/slate) Interests
 and brings you what's new for each one: papers, videos, Hacker News threads
 and blog posts. One Rust binary and a SQLite file, on your own server.
 
-Status: early. This is the server's skeleton: login, database and build.
-The plan is in five milestones: fetching sources, an MCP server, scoring
-that you choose (off, a scheduled agent run over MCP, or any
-OpenAI-compatible API), and a web app.
+Status: early. kite fetches its sources, has an MCP server, scores items
+the way you choose (off, a scheduled agent run over MCP, or any
+OpenAI-compatible API), and has a web app for a computer and a phone.
 
 ## How it fits together
 
@@ -21,14 +20,32 @@ OpenAI-compatible API), and a web app.
 
 ## Try it locally
 
-You need Rust 1.85 or newer.
+You need Rust 1.85 or newer, and Node 22 or newer for the web app.
 
 ```sh
+(cd web && npm ci && npm run build)
 cargo run -- --dev me
-curl http://127.0.0.1:7879/api/me
 ```
 
-`--dev` skips login, and only debug builds have it.
+Then open http://127.0.0.1:7879. `--dev` skips login, and only debug
+builds have it. To work on the web app, run `npm run dev` in `web/` as
+well and open the address it prints; it passes `/api` on to kite.
+
+## Web app
+
+`web/` is a Svelte app on [mica](https://github.com/Nikhil-Paleti/mica),
+the UI kit my apps share. `npm run build` writes `web/dist`, which is
+embedded in the binary when it's built, so kite is still one file. A
+binary built without it answers every page with a 503 saying so.
+
+On a computer it's a sidebar of places (Today, Saved, each interest, each
+source) beside the feed. On a phone it's a tab bar, and it can be added to
+the Home Screen: it has a web app manifest and icons, and runs full screen.
+There is no offline mode; the feed needs the server.
+
+Pages may load pictures from any https site (items' thumbnails live on
+theirs) and nothing else from outside kite. No referrer is sent, so those
+sites don't see what you read.
 
 ## Settings
 
@@ -152,8 +169,8 @@ signs you in and passes on who you are:
 Both run in Docker, so the host needs only Docker.
 
 ```sh
-scripts/check.sh   # cargo fmt --check, clippy with warnings as errors, tests
-deploy/build.sh    # a static x86_64 Linux binary at ./kite
+scripts/check.sh   # web: svelte-check, tests, build; server: fmt, clippy, tests
+deploy/build.sh    # a static x86_64 Linux binary at ./kite, web app inside
 ```
 
 kite has no hosted CI: each pull request carries the output of

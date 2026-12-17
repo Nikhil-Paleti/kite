@@ -1,0 +1,39 @@
+/*
+ * kite's look comes from mica (github:Nikhil-Paleti/mica): colours, type,
+ * spacing and light/dark all live there. This file holds the page basics
+ * and the few sizes that belong to kite's own layout.
+ */
+
+@import 'mica/tokens.css';
+@import 'mica/base.css';
+
+/* Resets go in a layer before mica's, so mica's buttons keep their look. */
+@layer reset, mica;
+@layer reset {
+  button {
+    border: 0;
+    background: none;
+    cursor: pointer;
+    padding: 0;
+  }
+}
+
+:root {
+  --sidebar-width: 248px;
+  --feed-width: 760px;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  background: var(--mica-bg-subtle);
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+
+#app {
+  height: 100%;
+}

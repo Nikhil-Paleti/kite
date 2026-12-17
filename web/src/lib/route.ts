@@ -1,0 +1,47 @@
+// Where the app is: one screen for each address, so a reload or a link
+// comes back to the same place.
+
+import type { View } from './types';
+
+export type Route =
+  | { page: 'feed'; view: Exclude<View, 'interest'> }
+  | { page: 'feed'; view: 'interest'; interest: string }
+  | { page: 'browse' };
+
+const FEEDS: Record<string, Exclude<View, 'interest'>> = {
+  '/': 'today',
+  '/hn': 'hn',
+  '/research': 'research',
+  '/youtube': 'youtube',
+  '/saved': 'saved',
+  '/all': 'all',
+};
+
+const PAGES = ['browse'] as const;
+
+/** The screen for an address. Anything kite doesn't know is Today. */
+export function parse(path: string): Route {
+  const feed = FEEDS[path];
+  if (feed) return { page: 'feed', view: feed };
+  const interest = /^\/i\/([^/]+)$/.exec(path)?.[1];
+  if (interest) {
+    try {
+      return { page: 'feed', view: 'interest', interest: decodeURIComponent(interest) };
+    } catch {
+      return { page: 'feed', view: 'today' };
+    }
+  }
+  const page = PAGES.find((p) => path === `/${p}`);
+  return page ? { page } : { page: 'feed', view: 'today' };
+}
+
+/** The address of a screen. */
+export function href(route: Route): string {
+  if (route.page !== 'feed') return `/${route.page}`;
+  if (route.view === 'interest') return `/i/${encodeURIComponent(route.interest)}`;
+  return route.view === 'today' ? '/' : `/${route.view}`;
+}
+
+export function same(a: Route, b: Route): boolean {
+  return href(a) === href(b);
+}

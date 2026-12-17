@@ -22,6 +22,7 @@ pub mod sources;
 #[cfg(test)]
 pub(crate) mod testutil;
 pub mod watch;
+pub mod web;
 pub mod youtube;
 
 use axum::extract::{Request, State};
@@ -32,7 +33,6 @@ use axum::{Json, Router, routing::get};
 use serde_json::json;
 
 use crate::db::Db;
-use crate::error::ApiError;
 
 /// What every handler can reach. Cheap to clone.
 #[derive(Clone)]
@@ -97,7 +97,7 @@ pub(crate) fn build(state: AppState, auth: auth::Auth, extra: Router<AppState>) 
     Router::new()
         .route("/healthz", get(healthz))
         .merge(api)
-        .fallback(not_found)
+        .fallback(web::serve)
         .with_state(state)
         .layer(axum::middleware::from_fn(same_site::guard))
         .layer(axum::middleware::from_fn_with_state(auth, auth::proxy_gate))
@@ -116,10 +116,6 @@ async fn healthz(State(state): State<AppState>) -> Response {
         )
             .into_response(),
     }
-}
-
-async fn not_found() -> ApiError {
-    ApiError::NotFound("no such page".into())
 }
 
 /// Headers every answer gets, refusals from the proxy gate included. Data
@@ -166,7 +162,7 @@ mod tests {
 
     #[tokio::test]
     async fn unknown_paths_are_json_404s() {
-        let (status, body) = TestApp::new().await.get("/nope").await;
+        let (status, body) = TestApp::new().await.get("/api/nope").await;
         assert_eq!(status, StatusCode::NOT_FOUND);
         assert_eq!(body["error"]["code"], "not_found");
     }
@@ -174,7 +170,7 @@ mod tests {
     #[tokio::test]
     async fn every_answer_is_locked_down_and_never_cached() {
         let app = TestApp::new().await;
-        for path in ["/api/me", "/api/nope", "/healthz", "/", "/mcp"] {
+        for path in ["/api/me", "/api/nope", "/healthz", "/mcp"] {
             let req = Request::get(path).body(Body::empty()).unwrap();
             let res = app.router.clone().oneshot(req).await.unwrap();
             let h = res.headers();

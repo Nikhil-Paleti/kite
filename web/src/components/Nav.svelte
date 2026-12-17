@@ -1,0 +1,71 @@
+<script lang="ts">
+  // The places in kite, for the sidebar: the feeds, then one per interest.
+  import { Icon, NavItem, NavSection, type IconName } from 'mica';
+  import type { CountsStore } from '../lib/counts.svelte';
+  import { same, type Route } from '../lib/route';
+  import type { Router } from '../lib/router.svelte';
+  import { href } from '../lib/route';
+
+  let { router, counts, onpick }: { router: Router; counts: CountsStore; onpick?: () => void } = $props();
+
+  const FEEDS: { label: string; icon: IconName; route: Route }[] = [
+    { label: 'Today', icon: 'today', route: { page: 'feed', view: 'today' } },
+    { label: 'Saved', icon: 'bookmark', route: { page: 'feed', view: 'saved' } },
+    { label: 'All', icon: 'inbox', route: { page: 'feed', view: 'all' } },
+  ];
+  const SOURCES: { label: string; icon: IconName; route: Route }[] = [
+    { label: 'Hacker News', icon: 'flame', route: { page: 'feed', view: 'hn' } },
+    { label: 'Research', icon: 'note', route: { page: 'feed', view: 'research' } },
+    { label: 'YouTube', icon: 'camera', route: { page: 'feed', view: 'youtube' } },
+  ];
+
+  function go(route: Route) {
+    const follow = router.link(route);
+    return (e: MouseEvent) => {
+      follow(e);
+      onpick?.();
+    };
+  }
+</script>
+
+<NavSection label="Feeds">
+  {#each FEEDS as f (f.label)}
+    <NavItem
+      label={f.label}
+      href={href(f.route)}
+      onclick={go(f.route)}
+      active={same(router.route, f.route)}
+      count={f.route.page === 'feed' && f.route.view === 'saved' ? counts.current?.saved : undefined}
+    >
+      {#snippet icon()}<Icon name={f.icon} />{/snippet}
+    </NavItem>
+  {/each}
+</NavSection>
+
+<NavSection title="Interests">
+  {#each counts.current?.interests ?? [] as i (i.id)}
+    {@const route: Route = { page: 'feed', view: 'interest', interest: i.id }}
+    <NavItem label={i.name} href={href(route)} onclick={go(route)} active={same(router.route, route)} count={i.unread}>
+      {#snippet icon()}<Icon name="target" />{/snippet}
+    </NavItem>
+  {:else}
+    <li class="none">Interests come from slate once kite has synced.</li>
+  {/each}
+</NavSection>
+
+<NavSection title="Sources">
+  {#each SOURCES as f (f.label)}
+    <NavItem label={f.label} href={href(f.route)} onclick={go(f.route)} active={same(router.route, f.route)}>
+      {#snippet icon()}<Icon name={f.icon} />{/snippet}
+    </NavItem>
+  {/each}
+</NavSection>
+
+<style>
+  .none {
+    list-style: none;
+    padding: var(--mica-space-1) var(--mica-space-2);
+    color: var(--mica-text-3);
+    font-size: var(--mica-font-size-sm);
+  }
+</style>

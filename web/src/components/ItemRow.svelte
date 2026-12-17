@@ -1,0 +1,132 @@
+<script lang="ts">
+  // One item in a feed: its picture, title, where it's from, when, how it
+  // scored, and the scorer's summary. The title opens the item's own page.
+  import { MediaThumbnail, RelativeTime } from 'mica';
+  import type { Snippet } from 'svelte';
+  import { best, source, summary, thumbnail } from '../lib/format';
+  import type { Item } from '../lib/types';
+
+  let { item, actions }: { item: Item; actions?: Snippet } = $props();
+
+  const picture = $derived(thumbnail(item));
+  const score = $derived(best(item));
+  const blurb = $derived(summary(item));
+</script>
+
+<article class="item" class:read={item.read}>
+  {#if picture}
+    <a class="pic" href={item.link || item.url} target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true">
+      <MediaThumbnail src={picture} alt="" ratio="16 / 9" />
+    </a>
+  {/if}
+  <div class="main">
+    <a class="title" href={item.link || item.url} target="_blank" rel="noopener noreferrer">{item.title}</a>
+    <p class="meta">
+      <span>{source(item)}</span>
+      <span aria-hidden="true">·</span>
+      <RelativeTime value={item.published_at ?? item.found_at} />
+      {#if item.points !== null}
+        <span aria-hidden="true">·</span>
+        <span>{item.points} points</span>
+      {/if}
+      {#if item.comments_url}
+        <span aria-hidden="true">·</span>
+        <a href={item.comments_url} target="_blank" rel="noopener noreferrer">comments</a>
+      {/if}
+    </p>
+    {#if blurb}<p class="blurb">{blurb}</p>{/if}
+    {#if item.interests.length}
+      <p class="filed">
+        {#each item.interests as f (f.id)}
+          <span class="chip" title={f.why ?? undefined}>
+            {f.name}{#if f.score !== null}<b>{f.score}</b>{/if}
+          </span>
+        {/each}
+        {#if score === null}<span class="unscored">not scored yet</span>{/if}
+      </p>
+    {/if}
+    {#if actions}<div class="actions">{@render actions()}</div>{/if}
+  </div>
+</article>
+
+<style>
+  .item {
+    display: flex;
+    gap: var(--mica-space-4);
+    padding: var(--mica-space-4);
+    border-bottom: 1px solid var(--mica-line);
+  }
+  .pic {
+    flex: 0 0 168px;
+    align-self: flex-start;
+  }
+  .main {
+    min-width: 0;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: var(--mica-space-1);
+  }
+  .title {
+    color: var(--mica-text);
+    font-weight: 600;
+    font-size: var(--mica-font-size-lg);
+    text-decoration: none;
+    overflow-wrap: anywhere;
+  }
+  .title:hover {
+    text-decoration: underline;
+  }
+  .read .title {
+    color: var(--mica-text-2);
+    font-weight: 500;
+  }
+  .meta,
+  .filed {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--mica-space-1);
+    margin: 0;
+    color: var(--mica-text-3);
+    font-size: var(--mica-font-size-sm);
+  }
+  .meta a {
+    color: inherit;
+  }
+  .blurb {
+    margin: 0;
+    color: var(--mica-text-2);
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .chip {
+    display: inline-flex;
+    gap: var(--mica-space-1);
+    padding: 0 var(--mica-space-2);
+    border-radius: var(--mica-radius-full);
+    background: var(--mica-muted);
+    color: var(--mica-text-2);
+  }
+  .chip b {
+    color: var(--mica-accent-text);
+  }
+  .actions {
+    display: flex;
+    gap: var(--mica-space-1);
+    margin-top: var(--mica-space-1);
+  }
+  @media (max-width: 760px) {
+    .item {
+      flex-direction: column;
+      gap: var(--mica-space-2);
+    }
+    .pic {
+      flex-basis: auto;
+      align-self: stretch;
+    }
+  }
+</style>
