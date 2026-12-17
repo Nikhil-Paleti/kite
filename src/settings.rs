@@ -125,6 +125,18 @@ pub const ALL: &[Setting] = &[
         about: "How far back a Hacker News search looks, in days.",
     },
     Setting {
+        key: "hf.api_url",
+        kind: Kind::Url,
+        default: r#""https://huggingface.co/api""#,
+        about: "The Hugging Face API kite reads daily papers from.",
+    },
+    Setting {
+        key: "hf.papers_per_day",
+        kind: Kind::Int { min: 1, max: 500 },
+        default: "50",
+        about: "How many of the day's papers kite takes from Hugging Face.",
+    },
+    Setting {
         key: "items.text_chars",
         kind: Kind::Int {
             min: 0,

@@ -38,6 +38,11 @@ pub const KINDS: &[Kind] = &[
         config: &[("url", "The feed's address.")],
     },
     Kind {
+        kind: "hf_papers",
+        about: "Hugging Face daily papers. A paper also found on arXiv is stored once.",
+        config: &[],
+    },
+    Kind {
         kind: "hn_front",
         about: "The Hacker News front page.",
         config: &[],
@@ -98,6 +103,7 @@ async fn fetch(state: &AppState, s: &Source, timeout: Duration) -> anyhow::Resul
             let url = s.config["url"].as_str().unwrap_or_default();
             crate::feed::parse(&get_text(state, url, timeout).await?, max_text)
         }
+        "hf_papers" => crate::hf::daily(state, timeout).await,
         "hn_front" => crate::hn::front(state, timeout).await,
         "hn_search" => crate::hn::search(state, s.interest_id.as_deref(), timeout).await,
         #[cfg(test)]
