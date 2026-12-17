@@ -118,6 +118,8 @@ export interface ScoringStatus {
 export interface Interest {
   id: string;
   name: string;
+  /** Where you ranked it, from 1: the top one counts most. */
+  rank: number;
   why: string;
   watch_terms: string[];
   /** Whether kite fetches, scores and makes ideas for it. */

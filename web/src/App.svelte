@@ -61,7 +61,7 @@
   {:else if router.route.page === 'ideas'}
     <IdeasPage {counts} />
   {:else if router.route.page === 'interests'}
-    <InterestsPage {counts} />
+    <InterestsPage {counts} {router} />
   {:else if router.route.page === 'settings'}
     <SettingsPage {counts} {router} section={router.route.section} />
   {:else if router.route.page === 'browse'}

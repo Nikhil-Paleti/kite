@@ -163,6 +163,11 @@ export class Api {
     return this.json(`/api/interests/${encodeURIComponent(id)}`, { method: 'PATCH', body });
   }
 
+  /** Ranks every interest in this order, first-ranked first. */
+  rankInterests(ids: string[]): Promise<InterestsStatus> {
+    return this.json('/api/interests/order', { method: 'PUT', body: { ids } });
+  }
+
   /** Removes an interest; its items stay. */
   async removeInterest(id: string): Promise<void> {
     await this.json(`/api/interests/${encodeURIComponent(id)}`, { method: 'DELETE' });
