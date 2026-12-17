@@ -5,6 +5,7 @@ pub mod db;
 pub mod error;
 pub mod same_site;
 pub mod settings;
+pub mod slate;
 #[cfg(test)]
 pub(crate) mod testutil;
 
@@ -22,12 +23,27 @@ use crate::error::ApiError;
 #[derive(Clone)]
 pub struct AppState {
     pub db: Db,
+    /// For calls to other sites (slate, feeds). Each call sets its own
+    /// timeout from the `http.timeout_seconds` setting.
+    pub http: reqwest::Client,
 }
 
 impl AppState {
     pub fn new(db: Db) -> Self {
-        Self { db }
+        let http = reqwest::Client::builder()
+            .user_agent(concat!("kite/", env!("CARGO_PKG_VERSION")))
+            .build()
+            .expect("an HTTP client with no special settings builds");
+        Self { db, http }
     }
+}
+
+/// Now, in milliseconds since the Unix epoch.
+pub fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or_default()
 }
 
 /// Builds the HTTP router. Every request but `/healthz` needs the proxy's
@@ -44,6 +60,7 @@ pub(crate) fn build(state: AppState, auth: auth::Auth, extra: Router<AppState>) 
     let api = Router::new()
         .route("/api/me", get(auth::me))
         .merge(settings::routes())
+        .merge(slate::routes())
         .merge(extra)
         .route_layer(axum::middleware::from_fn_with_state(
             auth.clone(),

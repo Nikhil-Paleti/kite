@@ -10,16 +10,14 @@
 //! `{"key": value, ...}` changes several at once, all or nothing. `null`
 //! puts a setting back to its first-run value.
 
-use std::time::{SystemTime, UNIX_EPOCH};
-
 use axum::extract::State;
 use axum::routing;
 use axum::{Json, Router};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Map, Value, json};
 
-use crate::AppState;
 use crate::error::{ApiError, ApiResult};
+use crate::{AppState, now_ms};
 
 /// What a setting holds, and what it accepts.
 #[derive(Clone, Copy, Debug)]
@@ -69,6 +67,12 @@ pub const ALL: &[Setting] = &[
         default: "15",
         about: "How often kite reads your interests from slate, in minutes.",
     },
+    Setting {
+        key: "http.timeout_seconds",
+        kind: Kind::Int { min: 1, max: 600 },
+        default: "30",
+        about: "How long kite waits for another site (slate, a feed) before giving up, in seconds.",
+    },
 ];
 
 fn find<'a>(all: &'a [Setting], key: &str) -> Option<&'a Setting> {
@@ -77,13 +81,6 @@ fn find<'a>(all: &'a [Setting], key: &str) -> Option<&'a Setting> {
 
 fn default_of(s: &Setting) -> Value {
     serde_json::from_str(s.default).expect("a setting's default is JSON")
-}
-
-fn now_ms() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis() as i64)
-        .unwrap_or_default()
 }
 
 /// Checks `value` against `kind` and returns it as stored, or says what's

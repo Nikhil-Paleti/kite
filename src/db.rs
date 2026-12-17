@@ -14,7 +14,10 @@ use rusqlite::Connection;
 /// Schema migrations, applied in order. Index `i` moves the database from
 /// `user_version = i` to `i + 1`. Never edit a migration that has shipped;
 /// add a new one.
-const MIGRATIONS: &[&str] = &[include_str!("../migrations/001_settings.sql")];
+const MIGRATIONS: &[&str] = &[
+    include_str!("../migrations/001_settings.sql"),
+    include_str!("../migrations/002_interests.sql"),
+];
 
 /// Handle to the database, cheap to clone.
 #[derive(Clone)]

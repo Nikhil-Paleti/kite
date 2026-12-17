@@ -38,6 +38,14 @@ Everything you tune is a setting in kite's database, listed at
 puts one back). Tokens and API keys can be set but are never sent back.
 The flags below only say how kite runs on the machine.
 
+## Reading slate
+
+Set `slate.url` to your slate's address and `slate.token` to a read-only
+agent token for it (made on tessera's admin site). kite reads
+`/api/interests` every `slate.sync_minutes` and keeps a copy:
+`GET /api/interests` shows it and how the last sync went, and
+`POST /api/interests/sync` syncs now. kite never changes your interests.
+
 ## Login
 
 kite has no login of its own and won't start without one in front of it,
