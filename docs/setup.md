@@ -61,7 +61,7 @@ interests there too. The sidebar lists the ones switched on.
 ## 5. Add sources and watch terms
 
 In **Settings**, each kind of source has its own page (Hacker News,
-arXiv, Hugging Face, Blogs and feeds, YouTube) with its settings and an
+arXiv, Hugging Face, Blogs, YouTube) with its settings and an
 **Add source** button. kite reads any RSS or Atom feed (an arXiv listing
 like `https://rss.arxiv.org/rss/cs.LG`, a blog, a YouTube channel), the
 Hacker News front page or a Hacker News search for your watch terms,

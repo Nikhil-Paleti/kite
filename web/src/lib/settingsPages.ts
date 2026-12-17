@@ -52,7 +52,7 @@ export const GENERAL: SettingsPage[] = [
   {
     id: 'scoring',
     title: 'Scoring',
-    icon: 'star',
+    icon: 'chart',
     about: 'How items get a score and a summary for each interest.',
     sections: [{ title: 'Scoring', keys: prefix('scoring') }],
   },
@@ -86,8 +86,8 @@ export const SOURCE_PAGES: SettingsPage[] = [
   },
   {
     id: 'hf',
-    title: 'Hugging Face papers',
-    icon: 'layers',
+    title: 'Hugging Face',
+    icon: 'star',
     about: "Hugging Face's daily papers.",
     sections: [{ title: 'Hugging Face papers', keys: prefix('hf') }],
     sources: (s) => s.kind === 'hf_papers',
@@ -95,8 +95,8 @@ export const SOURCE_PAGES: SettingsPage[] = [
   },
   {
     id: 'rss',
-    title: 'RSS and blogs',
-    icon: 'inbox',
+    title: 'Blogs',
+    icon: 'link',
     about: 'Any RSS or Atom feed: blogs, newsletters, release notes.',
     sections: [],
     sources: (s) => s.kind === 'rss' && !isArxiv(s) && !isYoutubeFeed(s),

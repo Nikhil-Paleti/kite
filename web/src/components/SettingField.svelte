@@ -115,7 +115,7 @@
     flex: 1;
     min-width: 0;
   }
-  .control :global(.number) {
+  .control :global(.number .mica-text-field-box) {
     max-width: 16rem;
   }
   .unit {
