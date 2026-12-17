@@ -32,6 +32,11 @@ pub struct Kind {
 
 /// Every kind of source kite can read.
 pub const KINDS: &[Kind] = &[
+    Kind {
+        kind: "rss",
+        about: "An RSS or Atom feed: an arXiv listing, a blog, a YouTube channel, GitHub releases.",
+        config: &[("url", "The feed's address.")],
+    },
     #[cfg(test)]
     Kind {
         kind: "test",
@@ -53,10 +58,19 @@ fn check_config(kind: &str, config: Value) -> Result<Value, String> {
         None | Some(Value::Bool(_)) => {}
         Some(_) => return Err("config.only_matching takes true or false".into()),
     }
-    match kind {
-        #[cfg(test)]
-        "test" => {}
-        _ => {}
+    if kind == "rss" {
+        let url = map
+            .get("url")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .trim();
+        if !(url.starts_with("https://") || url.starts_with("http://"))
+            || url::Url::parse(url).is_err()
+        {
+            return Err("an rss source needs config.url, the feed's http or https address".into());
+        }
+        let url = url.to_owned();
+        map.insert("url".into(), json!(url));
     }
     map.retain(|_, v| !v.is_null());
     Ok(Value::Object(map))
@@ -64,11 +78,50 @@ fn check_config(kind: &str, config: Value) -> Result<Value, String> {
 
 /// Reads one source. Each kind gets the configured timeout for its calls.
 async fn fetch(state: &AppState, s: &Source, timeout: Duration) -> anyhow::Result<Vec<Found>> {
-    let _ = (state, timeout);
+    let max_text = state
+        .db
+        .call(|c| Ok(settings::int(c, "items.text_chars")?))
+        .await?
+        .max(0) as usize;
     match s.kind.as_str() {
+        "rss" => {
+            let url = s.config["url"].as_str().unwrap_or_default();
+            crate::feed::parse(&get_text(state, url, timeout).await?, max_text)
+        }
         #[cfg(test)]
         "test" => test_fetch(&s.config),
         other => bail!("kite can't read {other} sources"),
+    }
+}
+
+/// GETs `url` and returns its body, or says plainly why not.
+pub async fn get_text(state: &AppState, url: &str, timeout: Duration) -> anyhow::Result<String> {
+    let res = state
+        .http
+        .get(url)
+        .timeout(timeout)
+        .send()
+        .await
+        .map_err(|e| anyhow::anyhow!("couldn't reach {url}: {}", short(&e)))?;
+    let status = res.status();
+    if !status.is_success() {
+        bail!("{url} answered {status}");
+    }
+    Ok(res.text().await?)
+}
+
+/// A reqwest error without the address repeated.
+fn short(e: &reqwest::Error) -> String {
+    if e.is_timeout() {
+        "it took too long".into()
+    } else if e.is_connect() {
+        "couldn't connect".into()
+    } else {
+        let mut s = e.to_string();
+        if let Some(u) = e.url() {
+            s = s.replace(&format!(" for url ({u})"), "");
+        }
+        s
     }
 }
 
@@ -611,6 +664,78 @@ mod tests {
             waits.push((body["next_at"].as_i64().unwrap() - before + 30_000) / 60_000);
         }
         assert_eq!(waits, [60, 120, 150, 150]);
+    }
+
+    #[tokio::test]
+    async fn an_rss_source_reads_its_feed() {
+        let feed = axum::Router::new()
+            .route(
+                "/feed.xml",
+                axum::routing::get(|| async { crate::feed::tests::RSS }),
+            )
+            .route(
+                "/broken",
+                axum::routing::get(|| async { (StatusCode::BAD_GATEWAY, "") }),
+            );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, feed).await.unwrap() });
+
+        let app = TestApp::new().await;
+        let (status, s) = app
+            .request(
+                Method::POST,
+                "/api/sources",
+                Some(json!({ "kind": "rss", "name": "arXiv cs.LG", "config": { "url": format!("{base}/feed.xml") } })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{s}");
+        let id = s["id"].as_i64().unwrap();
+        let (_, body) = app
+            .request(Method::POST, &format!("/api/sources/{id}/run"), None)
+            .await;
+        assert_eq!(body["last"]["message"], "2 new, 0 seen before, 0 dropped");
+        let urls: Vec<String> = app
+            .state()
+            .db
+            .call(|c| {
+                Ok(c.prepare("SELECT url FROM items ORDER BY url")?
+                    .query_map([], |r| r.get(0))?
+                    .collect::<Result<_, _>>()?)
+            })
+            .await
+            .unwrap();
+        assert_eq!(
+            urls,
+            [
+                "https://arxiv.org/abs/2412.00001",
+                "https://blog.example/post-2"
+            ]
+        );
+
+        app.request(
+            Method::PATCH,
+            &format!("/api/sources/{id}"),
+            Some(json!({ "config": { "url": format!("{base}/broken") } })),
+        )
+        .await;
+        let (_, body) = app
+            .request(Method::POST, &format!("/api/sources/{id}/run"), None)
+            .await;
+        assert_eq!(body["last"]["ok"], false);
+        assert!(
+            body["last"]["message"].as_str().unwrap().contains("502"),
+            "{body}"
+        );
+
+        let (status, _) = app
+            .request(
+                Method::POST,
+                "/api/sources",
+                Some(json!({ "kind": "rss", "config": { "url": "ftp://x" } })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
     }
 
     #[tokio::test]

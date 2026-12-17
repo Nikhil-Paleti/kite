@@ -107,6 +107,15 @@ pub const ALL: &[Setting] = &[
         about: "Hacker News stories with fewer points than this are dropped. 0 keeps them all.",
     },
     Setting {
+        key: "items.text_chars",
+        kind: Kind::Int {
+            min: 0,
+            max: 100000,
+        },
+        default: "2000",
+        about: "How much of an item's text kite keeps, in characters, for reading and scoring.",
+    },
+    Setting {
         key: "items.keep_days",
         kind: Kind::Int { min: 0, max: 36500 },
         default: "90",

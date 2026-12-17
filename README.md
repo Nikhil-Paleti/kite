@@ -60,6 +60,12 @@ as long after each failure, up to `sources.max_backoff_minutes`.
 `PATCH` and `DELETE` on `/api/sources` add, change and remove them, and
 `POST /api/sources/{id}/run` reads one now.
 
+Kinds of source:
+
+| Kind | Config | What it reads |
+| --- | --- | --- |
+| `rss` | `url` | Any RSS or Atom feed: an arXiv listing (`https://rss.arxiv.org/rss/cs.LG`), a blog, a YouTube channel (`https://www.youtube.com/feeds/videos.xml?channel_id=...`), GitHub releases (`https://github.com/OWNER/REPO/releases.atom`). |
+
 What a source finds is stored once by its canonical address (tracking
 parameters dropped, arXiv and Hugging Face papers by their arXiv id,
 YouTube by video id) and filed under every active interest whose watch
