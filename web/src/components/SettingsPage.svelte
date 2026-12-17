@@ -81,6 +81,7 @@
       toast(patch.problem, { tone: 'problem' });
       return;
     }
+    if (!dirty) return;
     const n = dirty;
     saving = true;
     try {
@@ -262,16 +263,11 @@
             {@const shown = g.settings.filter((x) => !isAdvanced(x.key))}
             {#if shown.length}
               <section class="group">
-                <Subhead title={g.title} />
+                {#if g.title !== page.title}<Subhead title={g.title} />{/if}
                 {@render fields(shown)}
               </section>
             {/if}
           {/each}
-          {#if advanced.length}
-            <Accordion class="advanced" items={[{ label: 'Advanced', value: 'advanced' }]} level={3}>
-              {#snippet content()}{@render fields(advanced)}{/snippet}
-            </Accordion>
-          {/if}
           {#if page.id === 'kite' && unplaced(settings).length}
             <section class="group">
               <Subhead title="Other" />
@@ -279,6 +275,13 @@
             </section>
           {/if}
         </form>
+        <!-- Outside the form: the Advanced heading is a button, and inside it
+             would save. -->
+        {#if advanced.length}
+          <Accordion class="advanced" items={[{ label: 'Advanced', value: 'advanced' }]} level={3}>
+            {#snippet content()}{@render fields(advanced)}{/snippet}
+          </Accordion>
+        {/if}
       {/if}
 
       {#if page.sources}

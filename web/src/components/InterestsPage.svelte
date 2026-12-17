@@ -156,6 +156,7 @@
     flex-wrap: wrap;
     gap: var(--mica-space-1);
     margin: 0 0 var(--mica-space-3);
+    padding-top: var(--mica-space-2);
     color: var(--mica-text-3);
     font-size: var(--mica-font-size-sm);
   }
