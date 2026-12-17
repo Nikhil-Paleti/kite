@@ -51,6 +51,24 @@ Each interest can have watch terms, the words kite looks for in new items
 `PUT /api/interests/{id}/watch-terms` with `{"terms": [...]}` replaces an
 interest's list, and `GET /api/interests` shows them.
 
+## Sources
+
+A source is one place kite reads on a schedule. Each has its own interval
+(a new one takes `sources.default_minutes`), and a failing one waits twice
+as long after each failure, up to `sources.max_backoff_minutes`.
+`GET /api/sources` lists them with how the last read went; `POST`,
+`PATCH` and `DELETE` on `/api/sources` add, change and remove them, and
+`POST /api/sources/{id}/run` reads one now.
+
+What a source finds is stored once by its canonical address (tracking
+parameters dropped, arXiv and Hugging Face papers by their arXiv id,
+YouTube by video id) and filed under every active interest whose watch
+terms it mentions, or under the source's own interest. Noise rules are
+settings: `noise.blocked_domains`, `noise.blocked_words` and
+`noise.hn_min_points`. A source with `"only_matching": true` in its config
+keeps only items that fit an interest. Items you haven't saved are deleted
+after `items.keep_days`.
+
 ## Login
 
 kite has no login of its own and won't start without one in front of it,

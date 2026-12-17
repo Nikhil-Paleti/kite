@@ -73,6 +73,45 @@ pub const ALL: &[Setting] = &[
         default: "30",
         about: "How long kite waits for another site (slate, a feed) before giving up, in seconds.",
     },
+    Setting {
+        key: "sources.default_minutes",
+        kind: Kind::Int { min: 1, max: 10080 },
+        default: "60",
+        about: "How often a new source is read, in minutes. Each source can change its own.",
+    },
+    Setting {
+        key: "sources.max_backoff_minutes",
+        kind: Kind::Int { min: 1, max: 10080 },
+        default: "1440",
+        about: "The longest kite waits before trying a failing source again, in minutes. It waits twice as long after each failure in a row, up to this.",
+    },
+    Setting {
+        key: "noise.blocked_domains",
+        kind: Kind::Text,
+        default: r#""""#,
+        about: "Sites kite drops items from, separated by commas or new lines, like example.com. Subdomains count too.",
+    },
+    Setting {
+        key: "noise.blocked_words",
+        kind: Kind::Text,
+        default: r#""""#,
+        about: "Words or phrases that drop an item when its title or text has them, separated by commas or new lines.",
+    },
+    Setting {
+        key: "noise.hn_min_points",
+        kind: Kind::Int {
+            min: 0,
+            max: 100000,
+        },
+        default: "0",
+        about: "Hacker News stories with fewer points than this are dropped. 0 keeps them all.",
+    },
+    Setting {
+        key: "items.keep_days",
+        kind: Kind::Int { min: 0, max: 36500 },
+        default: "90",
+        about: "How many days kite keeps items you haven't saved. 0 keeps them forever.",
+    },
 ];
 
 fn find<'a>(all: &'a [Setting], key: &str) -> Option<&'a Setting> {
@@ -144,6 +183,17 @@ fn get_in(c: &Connection, all: &[Setting], key: &str) -> rusqlite::Result<Value>
 /// A text setting's value.
 pub fn text(c: &Connection, key: &str) -> rusqlite::Result<String> {
     Ok(get(c, key)?.as_str().unwrap_or_default().to_owned())
+}
+
+/// A list setting's entries: split on commas and new lines, trimmed,
+/// empty ones dropped.
+pub fn words(c: &Connection, key: &str) -> rusqlite::Result<Vec<String>> {
+    Ok(text(c, key)?
+        .split([',', '\n'])
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .map(str::to_owned)
+        .collect())
 }
 
 /// A number setting's value.

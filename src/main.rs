@@ -94,6 +94,7 @@ async fn main() -> anyhow::Result<()> {
     tracing::info!(path = %args.db.display(), schema, "database ready");
     let state = kite::AppState::new(db);
     kite::slate::spawn(state.clone());
+    kite::sources::spawn(state.clone());
     let app = kite::app(state, auth);
 
     let listener = tokio::net::TcpListener::bind(args.addr)

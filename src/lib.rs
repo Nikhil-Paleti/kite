@@ -1,11 +1,14 @@
 //! kite server library: the HTTP app and everything behind it.
 
 pub mod auth;
+pub mod canon;
 pub mod db;
 pub mod error;
+pub mod items;
 pub mod same_site;
 pub mod settings;
 pub mod slate;
+pub mod sources;
 #[cfg(test)]
 pub(crate) mod testutil;
 pub mod watch;
@@ -27,6 +30,8 @@ pub struct AppState {
     /// For calls to other sites (slate, feeds). Each call sets its own
     /// timeout from the `http.timeout_seconds` setting.
     pub http: reqwest::Client,
+    /// Wakes the source scheduler when sources change.
+    pub wake: std::sync::Arc<tokio::sync::Notify>,
 }
 
 impl AppState {
@@ -35,7 +40,11 @@ impl AppState {
             .user_agent(concat!("kite/", env!("CARGO_PKG_VERSION")))
             .build()
             .expect("an HTTP client with no special settings builds");
-        Self { db, http }
+        Self {
+            db,
+            http,
+            wake: Default::default(),
+        }
     }
 }
 
@@ -63,6 +72,7 @@ pub(crate) fn build(state: AppState, auth: auth::Auth, extra: Router<AppState>) 
         .merge(settings::routes())
         .merge(slate::routes())
         .merge(watch::routes())
+        .merge(sources::routes())
         .merge(extra)
         .route_layer(axum::middleware::from_fn_with_state(
             auth.clone(),
