@@ -8,6 +8,7 @@ pub mod feed;
 pub mod hf;
 pub mod hn;
 pub mod items;
+pub mod mcp;
 pub mod same_site;
 pub mod settings;
 pub mod slate;
@@ -77,6 +78,7 @@ pub(crate) fn build(state: AppState, auth: auth::Auth, extra: Router<AppState>) 
         .merge(slate::routes())
         .merge(watch::routes())
         .merge(sources::routes())
+        .merge(mcp::routes())
         .merge(extra)
         .route_layer(axum::middleware::from_fn_with_state(
             auth.clone(),

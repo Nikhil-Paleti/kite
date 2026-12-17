@@ -245,6 +245,177 @@ pub fn store(
     Ok(out)
 }
 
+/// Which items to list.
+#[derive(Clone, Debug, Default)]
+pub struct Query {
+    /// Only items filed under this interest.
+    pub interest: Option<String>,
+    /// `unscored` (filed somewhere and not yet scored there), `unread`,
+    /// `saved`, `hidden` or `all`. Hidden items show only under `hidden`.
+    pub state: String,
+    /// Only items found by these kinds of source.
+    pub kinds: Vec<String>,
+    /// Only items with an id below this, for paging back.
+    pub before: Option<i64>,
+    /// Only items found at or after this time (ms).
+    pub since: Option<i64>,
+    pub limit: i64,
+}
+
+pub const STATES: &[&str] = &["unscored", "unread", "saved", "hidden", "all"];
+
+/// Items as tools and the app show them, newest first, with the interests
+/// each is filed under and how it was scored there.
+pub fn list(c: &Connection, q: &Query) -> rusqlite::Result<Vec<serde_json::Value>> {
+    let mut sql = String::from("SELECT id FROM items i WHERE 1 = 1");
+    let mut args: Vec<rusqlite::types::Value> = Vec::new();
+    // Adds `v` as the next numbered parameter where `part` has `?`.
+    fn arg(
+        args: &mut Vec<rusqlite::types::Value>,
+        v: rusqlite::types::Value,
+        part: &str,
+        sql: &mut String,
+    ) {
+        args.push(v);
+        sql.push_str(&part.replace('?', &format!("?{}", args.len())));
+    }
+    match q.state.as_str() {
+        "hidden" => sql.push_str(" AND hidden_at IS NOT NULL"),
+        "saved" => sql.push_str(" AND hidden_at IS NULL AND saved_at IS NOT NULL"),
+        "unread" => sql.push_str(" AND hidden_at IS NULL AND read_at IS NULL"),
+        "unscored" => {
+            sql.push_str(" AND hidden_at IS NULL");
+            match &q.interest {
+                Some(_) => {}
+                None => sql.push_str(
+                    " AND EXISTS (SELECT 1 FROM item_interests x WHERE x.item_id = i.id
+                       AND x.score IS NULL)",
+                ),
+            }
+        }
+        _ => sql.push_str(" AND hidden_at IS NULL"),
+    }
+    if let Some(interest) = &q.interest {
+        let scored = if q.state == "unscored" {
+            " AND x.score IS NULL"
+        } else {
+            ""
+        };
+        arg(
+            &mut args,
+            interest.clone().into(),
+            &format!(
+                " AND EXISTS (SELECT 1 FROM item_interests x WHERE x.item_id = i.id
+                   AND x.interest_id = ?{scored})"
+            ),
+            &mut sql,
+        );
+    }
+    if !q.kinds.is_empty() {
+        let mut parts = Vec::new();
+        for k in &q.kinds {
+            args.push(k.clone().into());
+            parts.push(format!("?{}", args.len()));
+        }
+        sql.push_str(&format!(" AND kind IN ({})", parts.join(", ")));
+    }
+    if let Some(before) = q.before {
+        arg(&mut args, before.into(), " AND id < ?", &mut sql);
+    }
+    if let Some(since) = q.since {
+        arg(&mut args, since.into(), " AND found_at >= ?", &mut sql);
+    }
+    arg(
+        &mut args,
+        q.limit.clamp(1, 500).into(),
+        " ORDER BY id DESC LIMIT ?",
+        &mut sql,
+    );
+    let ids: Vec<i64> = c
+        .prepare(&sql)?
+        .query_map(rusqlite::params_from_iter(args), |r| r.get(0))?
+        .collect::<Result<_, _>>()?;
+    ids.into_iter()
+        .filter_map(|id| get(c, id).transpose())
+        .collect()
+}
+
+/// One item in full, or `None`.
+pub fn get(c: &Connection, id: i64) -> rusqlite::Result<Option<serde_json::Value>> {
+    let item = c
+        .query_row(
+            "SELECT id, url, link, title, text, author, thumbnail, kind, points, comments_url,
+                    published_at, found_at, read_at, saved_at, hidden_at, feedback
+             FROM items WHERE id = ?1",
+            [id],
+            |r| {
+                Ok(json!({
+                    "id": r.get::<_, i64>(0)?,
+                    "url": r.get::<_, String>(1)?,
+                    "link": r.get::<_, String>(2)?,
+                    "title": r.get::<_, String>(3)?,
+                    "text": r.get::<_, String>(4)?,
+                    "author": r.get::<_, String>(5)?,
+                    "thumbnail": r.get::<_, String>(6)?,
+                    "kind": r.get::<_, String>(7)?,
+                    "points": r.get::<_, Option<i64>>(8)?,
+                    "comments_url": r.get::<_, String>(9)?,
+                    "published_at": r.get::<_, Option<i64>>(10)?,
+                    "found_at": r.get::<_, i64>(11)?,
+                    "read": r.get::<_, Option<i64>>(12)?.is_some(),
+                    "saved": r.get::<_, Option<i64>>(13)?.is_some(),
+                    "hidden": r.get::<_, Option<i64>>(14)?.is_some(),
+                    "feedback": r.get::<_, i64>(15)?,
+                }))
+            },
+        )
+        .optional()?;
+    let Some(mut item) = item else {
+        return Ok(None);
+    };
+    let filed: Vec<serde_json::Value> = c
+        .prepare_cached(
+            "SELECT ii.interest_id, n.name, ii.matched, ii.score, ii.summary, ii.why,
+                    ii.scored_by, ii.scored_at
+             FROM item_interests ii JOIN interests n ON n.id = ii.interest_id
+             WHERE ii.item_id = ?1 AND n.gone = 0 ORDER BY n.position, n.name",
+        )?
+        .query_map([id], |r| {
+            Ok(json!({
+                "id": r.get::<_, String>(0)?,
+                "name": r.get::<_, String>(1)?,
+                "matched": serde_json::from_str::<serde_json::Value>(&r.get::<_, String>(2)?)
+                    .unwrap_or(json!([])),
+                "score": r.get::<_, Option<f64>>(3)?,
+                "summary": r.get::<_, Option<String>>(4)?,
+                "why": r.get::<_, Option<String>>(5)?,
+                "scored_by": r.get::<_, Option<String>>(6)?,
+                "scored_at": r.get::<_, Option<i64>>(7)?,
+            }))
+        })?
+        .collect::<Result<_, _>>()?;
+    item["interests"] = json!(filed);
+    Ok(Some(item))
+}
+
+/// Titles you gave a thumbs up or down to, newest first, per interest: what
+/// a scorer learns your taste from.
+pub fn feedback_examples(
+    c: &Connection,
+    interest: &str,
+    per_side: i64,
+) -> rusqlite::Result<serde_json::Value> {
+    let side = |sign: i64| -> rusqlite::Result<Vec<String>> {
+        c.prepare_cached(
+            "SELECT i.title FROM items i JOIN item_interests ii ON ii.item_id = i.id
+             WHERE ii.interest_id = ?1 AND i.feedback = ?2 ORDER BY i.id DESC LIMIT ?3",
+        )?
+        .query_map(params![interest, sign, per_side], |r| r.get(0))?
+        .collect()
+    };
+    Ok(json!({ "liked": side(1)?, "disliked": side(-1)? }))
+}
+
 /// Deletes items older than `items.keep_days` that you didn't save.
 pub fn prune(c: &Connection, now: i64) -> rusqlite::Result<usize> {
     let days = settings::int(c, "items.keep_days")?;

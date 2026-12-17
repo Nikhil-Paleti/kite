@@ -79,6 +79,19 @@ settings: `noise.blocked_domains`, `noise.blocked_words` and
 keeps only items that fit an interest. Items you haven't saved are deleted
 after `items.keep_days`.
 
+## MCP
+
+kite is an MCP server at `/mcp` (Streamable HTTP, stateless, POST only), so a
+scheduled Claude run or any other agent can read what kite found and score it.
+It sits behind the same login as the app; a read-only token can call only the
+read tools.
+
+| Tool | Does |
+|---|---|
+| `list_interests` | Active interests with why, notes, watch terms, how many items wait, and thumbs up/down titles |
+| `list_items` | Items newest first, by state (`unscored`, `unread`, `saved`, `hidden`, `all`), interest, kind or time |
+| `get_item` | One item in full |
+
 ## Login
 
 kite has no login of its own and won't start without one in front of it,
