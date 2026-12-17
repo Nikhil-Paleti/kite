@@ -4,7 +4,7 @@
 // and the app treats both as signed out.
 
 import type { Mark } from './marks';
-import type { Counts, Item, View } from './types';
+import type { Counts, Idea, IdeaState, Item, JobRun, View } from './types';
 
 export class SignedOut extends Error {
   constructor() {
@@ -80,6 +80,26 @@ export class Api {
   /** Marks an item read, saved, hidden or thumbed; returns it as it now stands. */
   mark(id: number, mark: Mark): Promise<Item> {
     return this.json(`/api/items/${id}`, { method: 'PATCH', body: mark });
+  }
+
+  async ideas(state: IdeaState): Promise<Idea[]> {
+    const body = await this.json<{ ideas: Idea[] }>(`/api/ideas?state=${state}`);
+    return body.ideas;
+  }
+
+  /** Makes the idea a slate task; returns it with the task's name. */
+  sendIdea(id: number): Promise<Idea> {
+    return this.json(`/api/ideas/${id}/send`, { method: 'POST' });
+  }
+
+  /** Sets an idea aside, or brings it back. */
+  dismissIdea(id: number, on: boolean): Promise<Idea> {
+    return this.json(`/api/ideas/${id}/dismiss`, { method: on ? 'POST' : 'DELETE' });
+  }
+
+  /** Asks kite to make this week's ideas now (only when it scores through an API). */
+  makeIdeas(): Promise<{ last_run: JobRun | null }> {
+    return this.json('/api/ideas/run', { method: 'POST' });
   }
 
   counts(): Promise<Counts> {

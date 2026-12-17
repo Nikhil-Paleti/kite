@@ -47,3 +47,27 @@ export interface Counts {
 }
 
 export type View = 'today' | 'interest' | 'hn' | 'research' | 'youtube' | 'saved' | 'all';
+
+/** An idea for something to do, made from a week of one interest's items. */
+export interface Idea {
+  id: number;
+  interest: { id: string; name: string | null };
+  title: string;
+  body: string;
+  items: { id: number; title: string; link: string }[];
+  made_by: string;
+  created_at: number;
+  /** The slate task it became, like PER-31, once sent. */
+  task: string | null;
+  sent_at: number | null;
+  dismissed_at: number | null;
+}
+
+export type IdeaState = 'open' | 'sent' | 'dismissed';
+
+/** How a background job last went. */
+export interface JobRun {
+  at: number;
+  ok: boolean;
+  message: string;
+}

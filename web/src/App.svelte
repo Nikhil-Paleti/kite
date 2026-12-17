@@ -5,6 +5,7 @@
   import { MediaQuery } from 'svelte/reactivity';
   import BrowsePage from './components/BrowsePage.svelte';
   import FeedPage from './components/FeedPage.svelte';
+  import IdeasPage from './components/IdeasPage.svelte';
   import KiteMark from './components/KiteMark.svelte';
   import Nav from './components/Nav.svelte';
   import { SignedOut } from './lib/api';
@@ -24,22 +25,25 @@
   const phone = new MediaQuery('(max-width: 760px)');
   const signedOut = $derived(counts.error instanceof SignedOut);
 
-  type TabName = 'today' | 'browse' | 'saved';
-  const TABS: Tab<TabName>[] = [
+  type TabName = 'today' | 'browse' | 'saved' | 'ideas';
+  const TABS: Tab<TabName>[] = $derived([
     { value: 'today', label: 'Today' },
     { value: 'browse', label: 'Browse' },
     { value: 'saved', label: 'Saved' },
-  ];
-  const TAB_ICONS: Record<TabName, IconName> = { today: 'today', browse: 'layers', saved: 'bookmark' };
+    { value: 'ideas', label: 'Ideas', badge: counts.current?.open_ideas || undefined },
+  ]);
+  const TAB_ICONS: Record<TabName, IconName> = { today: 'today', browse: 'layers', saved: 'bookmark', ideas: 'lightbulb' };
   const TAB_ROUTES: Record<TabName, Route> = {
     today: { page: 'feed', view: 'today' },
     browse: { page: 'browse' },
     saved: { page: 'feed', view: 'saved' },
+    ideas: { page: 'ideas' },
   };
   const tab = $derived.by((): TabName => {
     const r = router.route;
     if (r.page === 'feed' && r.view === 'today') return 'today';
     if (r.page === 'feed' && r.view === 'saved') return 'saved';
+    if (r.page === 'ideas') return 'ideas';
     return 'browse';
   });
 </script>
@@ -52,6 +56,8 @@
       <p>You're signed out.</p>
       <button type="button" class="link" onclick={() => location.reload()}>Sign in again</button>
     </div>
+  {:else if router.route.page === 'ideas'}
+    <IdeasPage {counts} />
   {:else if router.route.page === 'browse'}
     <BrowsePage {router} {counts} />
   {:else}

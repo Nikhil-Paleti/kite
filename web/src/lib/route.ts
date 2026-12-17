@@ -6,7 +6,8 @@ import type { View } from './types';
 export type Route =
   | { page: 'feed'; view: Exclude<View, 'interest'> }
   | { page: 'feed'; view: 'interest'; interest: string }
-  | { page: 'browse' };
+  | { page: 'browse' }
+  | { page: 'ideas' };
 
 const FEEDS: Record<string, Exclude<View, 'interest'>> = {
   '/': 'today',
@@ -17,7 +18,7 @@ const FEEDS: Record<string, Exclude<View, 'interest'>> = {
   '/all': 'all',
 };
 
-const PAGES = ['browse'] as const;
+const PAGES = ['browse', 'ideas'] as const;
 
 /** The screen for an address. Anything kite doesn't know is Today. */
 export function parse(path: string): Route {

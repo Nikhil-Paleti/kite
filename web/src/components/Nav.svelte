@@ -12,12 +12,19 @@
     { label: 'Today', icon: 'today', route: { page: 'feed', view: 'today' } },
     { label: 'Saved', icon: 'bookmark', route: { page: 'feed', view: 'saved' } },
     { label: 'All', icon: 'inbox', route: { page: 'feed', view: 'all' } },
+    { label: 'Ideas', icon: 'lightbulb', route: { page: 'ideas' } },
   ];
   const SOURCES: { label: string; icon: IconName; route: Route }[] = [
     { label: 'Hacker News', icon: 'flame', route: { page: 'feed', view: 'hn' } },
     { label: 'Research', icon: 'note', route: { page: 'feed', view: 'research' } },
     { label: 'YouTube', icon: 'camera', route: { page: 'feed', view: 'youtube' } },
   ];
+
+  function count(route: Route): number | undefined {
+    if (route.page === 'ideas') return counts.current?.open_ideas;
+    if (route.page === 'feed' && route.view === 'saved') return counts.current?.saved;
+    return undefined;
+  }
 
   function go(route: Route) {
     const follow = router.link(route);
@@ -35,7 +42,7 @@
       href={href(f.route)}
       onclick={go(f.route)}
       active={same(router.route, f.route)}
-      count={f.route.page === 'feed' && f.route.view === 'saved' ? counts.current?.saved : undefined}
+      count={count(f.route)}
     >
       {#snippet icon()}<Icon name={f.icon} />{/snippet}
     </NavItem>
