@@ -6,6 +6,7 @@
   import BrowsePage from './components/BrowsePage.svelte';
   import FeedPage from './components/FeedPage.svelte';
   import IdeasPage from './components/IdeasPage.svelte';
+  import SourcesPage from './components/SourcesPage.svelte';
   import KiteMark from './components/KiteMark.svelte';
   import Nav from './components/Nav.svelte';
   import { SignedOut } from './lib/api';
@@ -58,6 +59,8 @@
     </div>
   {:else if router.route.page === 'ideas'}
     <IdeasPage {counts} />
+  {:else if router.route.page === 'sources'}
+    <SourcesPage {counts} />
   {:else if router.route.page === 'browse'}
     <BrowsePage {router} {counts} />
   {:else}

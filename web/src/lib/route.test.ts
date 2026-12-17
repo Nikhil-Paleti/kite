@@ -13,6 +13,7 @@ describe('routes', () => {
       { page: 'feed', view: 'interest', interest: 'ml systems/2' },
       { page: 'browse' },
       { page: 'ideas' },
+      { page: 'sources' },
     ];
     for (const r of routes) expect(parse(href(r))).toEqual(r);
   });

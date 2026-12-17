@@ -71,3 +71,32 @@ export interface JobRun {
   ok: boolean;
   message: string;
 }
+
+/** A place kite reads on a schedule. */
+export interface Source {
+  id: number;
+  kind: string;
+  name: string;
+  config: Record<string, unknown>;
+  /** Tied to one interest, or null for all of them. */
+  interest_id: string | null;
+  every_minutes: number;
+  enabled: boolean;
+  next_at: number;
+  /** Failed reads in a row. */
+  fails: number;
+  last: { at: number | null; ok: boolean | null; message: string };
+}
+
+/** A kind of source kite can read, and what its config takes. */
+export interface SourceKind {
+  kind: string;
+  about: string;
+  config: Record<string, string>;
+}
+
+export interface SourcesList {
+  sources: Source[];
+  kinds: SourceKind[];
+  youtube_calls_today: number;
+}

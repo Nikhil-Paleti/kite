@@ -18,6 +18,7 @@
     { label: 'Hacker News', icon: 'flame', route: { page: 'feed', view: 'hn' } },
     { label: 'Research', icon: 'note', route: { page: 'feed', view: 'research' } },
     { label: 'YouTube', icon: 'camera', route: { page: 'feed', view: 'youtube' } },
+    { label: 'Manage sources', icon: 'settings', route: { page: 'sources' } },
   ];
 
   function count(route: Route): number | undefined {

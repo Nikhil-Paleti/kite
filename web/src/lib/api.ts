@@ -4,7 +4,7 @@
 // and the app treats both as signed out.
 
 import type { Mark } from './marks';
-import type { Counts, Idea, IdeaState, Item, JobRun, View } from './types';
+import type { Counts, Idea, IdeaState, Item, JobRun, Source, SourcesList, View } from './types';
 
 export class SignedOut extends Error {
   constructor() {
@@ -100,6 +100,27 @@ export class Api {
   /** Asks kite to make this week's ideas now (only when it scores through an API). */
   makeIdeas(): Promise<{ last_run: JobRun | null }> {
     return this.json('/api/ideas/run', { method: 'POST' });
+  }
+
+  sources(): Promise<SourcesList> {
+    return this.json('/api/sources');
+  }
+
+  addSource(body: Record<string, unknown>): Promise<Source> {
+    return this.json('/api/sources', { method: 'POST', body });
+  }
+
+  changeSource(id: number, body: Record<string, unknown>): Promise<Source> {
+    return this.json(`/api/sources/${id}`, { method: 'PATCH', body });
+  }
+
+  removeSource(id: number): Promise<unknown> {
+    return this.json(`/api/sources/${id}`, { method: 'DELETE' });
+  }
+
+  /** Reads a source now; returns it with how the read went. */
+  runSource(id: number): Promise<Source> {
+    return this.json(`/api/sources/${id}/run`, { method: 'POST' });
   }
 
   counts(): Promise<Counts> {
