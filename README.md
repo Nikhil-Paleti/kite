@@ -171,7 +171,14 @@ Both run in Docker, so the host needs only Docker.
 ```sh
 scripts/check.sh   # web: svelte-check, tests, build; server: fmt, clippy, tests
 deploy/build.sh    # a static x86_64 Linux binary at ./kite, web app inside
+SLATE_DIR=../slate scripts/e2e.sh   # the whole app, end to end
 ```
+
+`scripts/e2e.sh` builds kite and slate, starts them behind Caddy with the
+Caddyfiles from `deploy/`, a stand-in login service and stand-ins for the
+sites kite reads, and then uses kite the way you and a scheduled agent
+would: syncing interests from slate, reading sources, scoring over MCP and
+through an API, and sending an idea to slate.
 
 kite has no hosted CI: each pull request carries the output of
 `scripts/check.sh`.

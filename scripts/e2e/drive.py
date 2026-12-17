@@ -1,0 +1,144 @@
+"""Drives kite end to end through Caddy and the stand-in login, as its owner
+and as a scheduled agent would. Prints one line per check; exits 1 on the
+first failure."""
+import json, sys, urllib.request, urllib.error
+
+KITE, SLATE = "http://kite.localhost", "http://slate.localhost"
+ME = {"cookie": "tessera_session=good"}
+passed = 0
+
+def call(method, url, body=None, headers=None):
+    h = {"content-type": "application/json", **(headers or {})}
+    if method != "GET" and "cookie" in h:
+        h["origin"] = url.split("/api")[0].split("/mcp")[0]
+    req = urllib.request.Request(url, method=method, headers=h,
+                                 data=None if body is None else json.dumps(body).encode())
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            raw = r.read()
+            return r.status, (json.loads(raw) if raw and r.headers.get_content_type() == "application/json" else raw)
+    except urllib.error.HTTPError as e:
+        raw = e.read()
+        try:
+            return e.code, json.loads(raw)
+        except Exception:
+            return e.code, raw
+
+def check(what, ok, detail=""):
+    global passed
+    print(("ok   " if ok else "FAIL ") + what + (f": {detail}" if detail and not ok else ""), flush=True)
+    if not ok:
+        sys.exit(1)
+    passed += 1
+
+def mcp(token, name, args):
+    s, b = call("POST", f"{KITE}/mcp", {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                                        "params": {"name": name, "arguments": args}},
+                {"authorization": f"Bearer {token}", "accept": "application/json, text/event-stream"})
+    assert s == 200, (s, b)
+    r = b["result"]
+    text = r["content"][0]["text"]
+    try:
+        text = json.loads(text)
+    except Exception:
+        pass
+    return r.get("isError", False), text
+
+# The way in.
+s, _ = call("GET", f"{KITE}/")
+check("signed out, the login service turns you away", s == 401, s)
+s, _ = call("GET", "http://127.0.0.1:8002/api/feed", headers={"x-tessera-user": "me"})
+check("kite's port refuses a request without the proxy secret", s == 401, s)
+s, b = call("GET", f"{KITE}/", headers=ME)
+check("signed in, the web app loads", s == 200 and b"<script" in b, s)
+s, b = call("GET", f"{KITE}/manifest.webmanifest")
+check("the manifest is open for the Home Screen", s == 200, s)
+s, b = call("GET", f"{KITE}/api/me", headers=ME)
+check("kite knows who's signed in", s == 200 and b["user"] == "me" and b["via"] == "session", b)
+
+# slate, the real one: a space and two interests.
+s, b = call("POST", f"{SLATE}/api/spaces", {"name": "Personal", "key": "PER"}, ME)
+check("slate: made space PER", s == 201, b)
+for name, why in (("Machine learning", "Faster inference at work"), ("Rust", "I write it daily")):
+    s, b = call("POST", f"{SLATE}/api/interests", {"name": name, "why": why, "state": "active"}, ME)
+    check(f"slate: made interest {name}", s == 201, b)
+
+# kite's settings, as on the Settings page.
+W = "http://127.0.0.1:9000"
+s, b = call("PATCH", f"{KITE}/api/settings", {
+    "slate.url": SLATE, "slate.token": "tok-kite-read", "slate.write_token": "tok-kite-write",
+    "slate.ideas_space": "PER", "hn.api_url": f"{W}/hn/api/v1", "hf.api_url": f"{W}/hf/api",
+    "youtube.api_url": f"{W}/yt/youtube/v3", "youtube.api_key": "yt-key"}, ME)
+check("settings saved in one go", s == 200, b)
+check("secrets never come back", all("value" not in x for x in b["settings"] if x["kind"] == "secret"))
+
+s, b = call("POST", f"{KITE}/api/interests/sync", None, ME)
+check("synced interests from slate", s == 200 and len(b["interests"]) == 2 and b["sync"]["ok"], b)
+ids = {i["name"]: i["id"] for i in b["interests"]}
+for name, terms in (("Machine learning", ["speculative decoding"]), ("Rust", ["tokio", "axum"])):
+    s, b = call("PUT", f"{KITE}/api/interests/{ids[name]}/watch-terms", {"terms": terms}, ME)
+    check(f"watch terms for {name}", s == 200 and b["watch_terms"] == terms, b)
+
+# Sources.
+for body in ({"kind": "rss", "name": "Example blog", "config": {"url": f"{W}/feed.xml"}},
+             {"kind": "hn_front"}, {"kind": "hn_search"}, {"kind": "hf_papers"},
+             {"kind": "youtube_search", "interest_id": ids["Rust"]}):
+    s, src = call("POST", f"{KITE}/api/sources", body, ME)
+    check(f"added source {body['kind']}", s in (200, 201), src)
+    s, after = call("POST", f"{KITE}/api/sources/{src['id']}/run", None, ME)
+    check(f"read {body['kind']}: {after.get('last', {}).get('message')}", s == 200 and after["last"]["ok"], after)
+
+s, feed = call("GET", f"{KITE}/api/feed?view=all&limit=100", headers=ME)
+items = feed["items"]
+check(f"the All feed has {len(items)} items", len(items) >= 8, feed)
+check("a paper from Hugging Face is filed", any(i["kind"] == "hf_papers" for i in items))
+s, counts = call("GET", f"{KITE}/api/feed/counts", headers=ME)
+check("counts per interest", s == 200 and len(counts["interests"]) == 2, counts)
+
+# A scheduled agent scores over MCP.
+err, out = mcp("tok-kite-read", "score_items", {"scores": [{"item": items[0]["id"], "interest": ids["Rust"], "score": 5}]})
+check("a read-only token can't score", err, out)
+err, out = mcp("tok-agent", "list_interests", {})
+check("agent lists interests over MCP", not err and len(out["interests"]) == 2, out)
+err, out = mcp("tok-agent", "list_items", {"interest": ids["Rust"], "state": "unscored"})
+rust_items = out["items"]
+check(f"agent sees {len(rust_items)} unscored Rust items", not err and rust_items, out)
+scores = [{"item": i["id"], "interest": ids["Rust"], "score": 9 if "tokio" in i["title"].lower() or "rust" in i["title"].lower() else 3,
+           "summary": "Summary by the agent.", "why": "Agent's reason."} for i in rust_items]
+err, out = mcp("tok-agent", "score_items", {"scores": scores})
+check("agent saved scores", not err, out)
+err, out = mcp("tok-agent", "list_items", {"interest": ids["Rust"], "state": "unscored"})
+check("nothing left unscored for Rust", not err and out["items"] == [], out)
+
+# The other way: kite scores through any OpenAI-compatible endpoint.
+s, b = call("PATCH", f"{KITE}/api/settings", {"scoring.mode": "endpoint", "scoring.endpoint_url": f"{W}/llm/v1",
+                                              "scoring.endpoint_key": "llm-key", "scoring.model": "any-model"}, ME)
+check("switched scoring to an API", s == 200, b)
+s, b = call("POST", f"{KITE}/api/scoring/run", None, ME)
+check(f"kite scored through the API: {b.get('last_run', {}).get('message')}", s == 200 and b["last_run"]["ok"] and b["unscored"] == 0, b)
+s, today = call("GET", f"{KITE}/api/feed?view=today", headers=ME)
+check(f"Today has {len(today['items'])} items that scored high enough", s == 200 and today["items"], today)
+top = today["items"][0]
+check("Today's items carry a summary", any(f.get("summary") for f in top["interests"]), top)
+
+# Marks.
+s, b = call("PATCH", f"{KITE}/api/items/{top['id']}", {"feedback": 1, "saved": True}, ME)
+check("thumbs up and save", s == 200 and b["feedback"] == 1 and b["saved"], b)
+s, saved = call("GET", f"{KITE}/api/feed?view=saved", headers=ME)
+check("it's in Saved", any(i["id"] == top["id"] for i in saved["items"]), saved)
+
+# Ideas, made by kite through the API, sent to the real slate.
+s, b = call("POST", f"{KITE}/api/ideas/run", None, ME)
+check("made ideas through the API", s == 200 and b["last_run"]["ok"], b)
+s, ideas = call("GET", f"{KITE}/api/ideas?state=open", headers=ME)
+check(f"{len(ideas['ideas'])} open ideas", s == 200 and ideas["ideas"], ideas)
+idea = ideas["ideas"][0]
+s, sent = call("POST", f"{KITE}/api/ideas/{idea['id']}/send", None, ME)
+check(f"sent an idea to slate as {sent.get('task')}", s == 200 and sent.get("task"), sent)
+s, tasks = call("GET", f"{SLATE}/api/tasks", headers=ME)
+mine = [t for t in tasks["tasks"] if t["title"] == idea["title"]]
+check("slate has the task, from kite's write token", mine and mine[0].get("identifier") == sent["task"], tasks)
+s, again = call("POST", f"{KITE}/api/ideas/{idea['id']}/send", None, ME)
+check("sending it twice is refused", s == 400, again)
+
+print(f"\n{passed} checks passed")
