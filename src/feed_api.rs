@@ -112,7 +112,7 @@ pub fn counts(c: &Connection) -> rusqlite::Result<Value> {
         |r| r.get(0),
     )?;
     let ideas: i64 = c.query_row(
-        "SELECT count(*) FROM ideas WHERE sent_at IS NULL AND dismissed_at IS NULL",
+        "SELECT count(*) FROM ideas WHERE dismissed_at IS NULL",
         [],
         |r| r.get(0),
     )?;

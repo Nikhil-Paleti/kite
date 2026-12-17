@@ -11,7 +11,6 @@ from urllib.parse import urlparse, parse_qs
 OWNER = "me"
 TOKENS = {  # bearer token -> (agent name, scope)
     "tok-kite-read": ("kite", "read"),
-    "tok-kite-write": ("kite-ideas", "read-write"),
     "tok-agent": ("scheduled-run", "read-write"),
 }
 LOG = []

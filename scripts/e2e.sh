@@ -5,8 +5,8 @@
 # RSS feed, Hacker News, Hugging Face papers, YouTube and an
 # OpenAI-compatible API). scripts/e2e/drive.py then uses kite as its owner
 # and as a scheduled agent over MCP would: syncs interests from slate, adds
-# sources and watch terms, scores over MCP and through the API, makes ideas
-# and sends one to slate as a task.
+# sources and watch terms, scores over MCP and through the API, and makes
+# ideas.
 #
 #   SLATE_DIR=../slate scripts/e2e.sh      # a slate checkout to build
 #

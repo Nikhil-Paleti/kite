@@ -107,25 +107,16 @@ pub const TOOLS: &[Tool] = &[
         do, build, read or try, drawn from a week of items under one interest. Each idea: \
         interest (id), title (a short line, like a task title), body (a few sentences on \
         what and why, in terms of why the owner cares) and items (the ids it draws on). \
-        Ideas stay in kite until the owner sends one to slate.",
+        Ideas stay in kite; kite doesn't write to slate.",
         schema: save_ideas_schema,
         writes: true,
     },
     Tool {
         name: "list_ideas",
         title: "List ideas",
-        description: "Lists ideas newest first. state: open (default), sent, dismissed or \
-        all. Check the open ones before saving more, so you don't repeat one.",
+        description: "Lists ideas newest first. state: open (default), dismissed or all. Check the open ones before saving more, so you don't repeat one.",
         schema: list_ideas_schema,
         writes: false,
-    },
-    Tool {
-        name: "send_idea",
-        title: "Send an idea to slate",
-        description: "Sends an idea to slate as a task tied to its interest. Only do this \
-        when the owner asks.",
-        schema: get_item_schema,
-        writes: true,
     },
 ];
 
@@ -267,7 +258,7 @@ pub fn list() -> Vec<Value> {
                     "title": t.title,
                     "readOnlyHint": !t.writes,
                     "destructiveHint": false,
-                    "openWorldHint": t.name == "send_idea",
+                    "openWorldHint": false,
                 },
             })
         })
@@ -344,7 +335,6 @@ async fn run(state: &AppState, caller: &Caller, name: &str, args: Value) -> Tool
         "week_items" => week_items(state, args).await,
         "save_ideas" => save_ideas(state, caller, args).await,
         "list_ideas" => list_ideas(state, args).await,
-        "send_idea" => send_idea(state, args).await,
         "list_interests" => list_interests(state).await,
         "list_items" => list_items(state, args).await,
         "get_item" => get_item(state, args).await,
@@ -540,11 +530,6 @@ async fn list_ideas(state: &AppState, args: Value) -> ToolResult {
         .await?)
 }
 
-async fn send_idea(state: &AppState, args: Value) -> ToolResult {
-    let id = int_arg(&args, "id")?.ok_or_else(|| ToolError("send_idea needs id".into()))?;
-    Ok(crate::ideas::send(state, id).await?)
-}
-
 #[cfg(test)]
 mod tests {
     use super::super::test::tool;
@@ -723,9 +708,5 @@ mod tests {
         let (_, got) = tool(&app, "list_ideas", json!({})).await;
         assert_eq!(got["ideas"][0]["title"], "Move kite to the new edition");
         assert_eq!(got["ideas"][0]["made_by"], "dev");
-        let idea_id = got["ideas"][0]["id"].clone();
-        let (err, got) = tool(&app, "send_idea", json!({ "id": idea_id })).await;
-        assert!(err);
-        assert_eq!(got, "set slate.url to send ideas to slate");
     }
 }

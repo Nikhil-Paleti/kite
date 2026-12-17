@@ -1,6 +1,6 @@
 <script lang="ts">
-  // Ideas kite (or your scheduled agent) made from a week of each interest:
-  // send one to slate as a task, or set it aside.
+  // Ideas kite (or your scheduled agent) made from a week of each interest.
+  // They stay in kite; set one aside once you're done with it.
   import { Button, EmptyState, Icon, LinkChip, PageHeader, RelativeTime, SegmentedControl, SkeletonRows, toast } from 'mica';
   import { api, HttpError, problem } from '../lib/api';
   import type { CountsStore } from '../lib/counts.svelte';
@@ -10,7 +10,6 @@
 
   const STATES = [
     { value: 'open' as const, label: 'Open' },
-    { value: 'sent' as const, label: 'Sent' },
     { value: 'dismissed' as const, label: 'Set aside' },
   ];
 
@@ -40,20 +39,6 @@
     ideas = [];
     void load();
   });
-
-  async function send(idea: Idea) {
-    busy = idea.id;
-    try {
-      const sent = await api.sendIdea(idea.id);
-      ideas = ideas.filter((i) => i.id !== idea.id);
-      toast(sent.task ? `Sent to slate as ${sent.task}` : 'Sent to slate');
-      void counts.load();
-    } catch (e) {
-      toast(`Couldn't send it: ${problem(e)}`, { tone: 'problem' });
-    } finally {
-      busy = null;
-    }
-  }
 
   async function setAside(idea: Idea, on: boolean) {
     busy = idea.id;
@@ -109,7 +94,7 @@
     <SkeletonRows count={3} description />
   {:else if ideas.length === 0}
     <EmptyState
-      title={which === 'open' ? 'No open ideas' : which === 'sent' ? 'Nothing sent yet' : 'Nothing set aside'}
+      title={which === 'open' ? 'No open ideas' : 'Nothing set aside'}
       description={which === 'open'
         ? 'Ideas show up here each week, made by your scheduled agent or by kite through your API.'
         : undefined}
@@ -126,7 +111,6 @@
             <RelativeTime value={idea.created_at} />
             <span aria-hidden="true">·</span>
             <span>by {idea.made_by}</span>
-            {#if idea.task}<span aria-hidden="true">·</span><span>sent as {idea.task}</span>{/if}
           </p>
           <h2>{idea.title}</h2>
           <p class="body">{idea.body}</p>
@@ -137,18 +121,13 @@
               {/each}
             </div>
           {/if}
-          {#if which !== 'sent'}
-            <div class="actions">
-              {#if which === 'open'}
-                <Button variant="primary" size="sm" loading={busy === idea.id} onclick={() => void send(idea)}>
-                  Send to slate
-                </Button>
-                <Button size="sm" disabled={busy === idea.id} onclick={() => void setAside(idea, true)}>Set aside</Button>
-              {:else}
-                <Button size="sm" disabled={busy === idea.id} onclick={() => void setAside(idea, false)}>Bring back</Button>
-              {/if}
-            </div>
-          {/if}
+          <div class="actions">
+            {#if which === 'open'}
+              <Button size="sm" disabled={busy === idea.id} onclick={() => void setAside(idea, true)}>Set aside</Button>
+            {:else}
+              <Button size="sm" disabled={busy === idea.id} onclick={() => void setAside(idea, false)}>Bring back</Button>
+            {/if}
+          </div>
         </article>
       {/each}
     </div>

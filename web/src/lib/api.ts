@@ -99,11 +99,6 @@ export class Api {
     return body.ideas;
   }
 
-  /** Makes the idea a slate task; returns it with the task's name. */
-  sendIdea(id: number): Promise<Idea> {
-    return this.json(`/api/ideas/${id}/send`, { method: 'POST' });
-  }
-
   /** Sets an idea aside, or brings it back. */
   dismissIdea(id: number, on: boolean): Promise<Idea> {
     return this.json(`/api/ideas/${id}/dismiss`, { method: on ? 'POST' : 'DELETE' });

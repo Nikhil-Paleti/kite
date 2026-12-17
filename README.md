@@ -57,8 +57,8 @@ The flags below only say how kite runs on the machine.
 
 ## Reading slate
 
-Set `slate.url` to your slate's address and `slate.token` to a read-only
-agent token for it (made on tessera's admin site). kite reads
+Set `slate.url` to your slate's address and `slate.token` to an agent
+token for it (read-only is enough) (made on tessera's admin site). kite reads
 `/api/interests` every `slate.sync_minutes` and keeps a copy:
 `GET /api/interests` shows it and how the last sync went, and
 `POST /api/interests/sync` syncs now. kite never changes your interests.
@@ -140,12 +140,10 @@ read tools.
 | `mark_item` | Read, saved, hidden, thumbs up or down |
 | `week_items` | An interest's best-scored items from the last `ideas.week_days` days |
 | `save_ideas` | Saves ideas drawn from those items |
-| `list_ideas` | Open, sent or set-aside ideas |
-| `send_idea` | Sends an idea to slate as a task (needs `slate.write_token`) |
+| `list_ideas` | Open or set-aside ideas |
 
-Ideas also show at `GET /api/ideas`, and `POST /api/ideas/{id}/send` or
-`/dismiss` acts on one. A sent idea lands in `slate.ideas_space`, or the
-interest's first space when that's empty.
+Ideas also show at `GET /api/ideas`, and `POST /api/ideas/{id}/dismiss`
+sets one aside. Ideas stay in kite: kite only reads slate.
 
 ## Login
 

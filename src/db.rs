@@ -22,6 +22,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/005_api_calls.sql"),
     include_str!("../migrations/006_ideas.sql"),
     include_str!("../migrations/007_jobs.sql"),
+    include_str!("../migrations/008_kite_reads_slate_only.sql"),
 ];
 
 /// Handle to the database, cheap to clone.
@@ -151,6 +152,32 @@ mod tests {
         let mut conn = Connection::open_in_memory().unwrap();
         migrate(&mut conn).unwrap();
         assert_eq!(schema_version(&conn).unwrap(), MIGRATIONS.len());
+    }
+
+    #[test]
+    fn slate_write_settings_go_and_a_lone_write_token_is_kept() {
+        let value = |c: &Connection, k: &str| -> Option<String> {
+            c.query_row("SELECT value FROM settings WHERE key = ?1", [k], |r| {
+                r.get(0)
+            })
+            .ok()
+        };
+        let with = |rows: &str| {
+            let mut conn = Connection::open_in_memory().unwrap();
+            run_migrations(&mut conn, &MIGRATIONS[..7]).unwrap();
+            conn.execute_batch(&format!("INSERT INTO settings VALUES {rows};"))
+                .unwrap();
+            migrate(&mut conn).unwrap();
+            conn
+        };
+        let c = with(
+            r#"('slate.token', '"r"', 1), ('slate.write_token', '"rw"', 2), ('slate.ideas_space', '"PER"', 3)"#,
+        );
+        assert_eq!(value(&c, "slate.token").as_deref(), Some(r#""r""#));
+        assert_eq!(value(&c, "slate.write_token"), None);
+        assert_eq!(value(&c, "slate.ideas_space"), None);
+        let c = with(r#"('slate.write_token', '"rw"', 2)"#);
+        assert_eq!(value(&c, "slate.token").as_deref(), Some(r#""rw""#));
     }
 
     #[tokio::test]

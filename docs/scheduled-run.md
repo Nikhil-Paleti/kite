@@ -25,11 +25,11 @@ Paste this as the scheduled run's prompt and set it to run hourly:
 > things I could do, build, try or read closely, drawn from the week's
 > items, none repeating an open idea. Fewer, better ideas beat many.
 >
-> Don't send ideas to slate, mark items or change anything else.
+> Don't mark items or change anything else.
 
 ## What the run may do
 
 The token's scope decides: a read-only token can list but not save. kite
 records the agent's name with every score and idea, so you can see who made
-them. `send_idea` and `mark_item` are only for when you ask an agent
-yourself.
+them. `mark_item` is only for when you ask an agent yourself. kite never
+writes to slate.

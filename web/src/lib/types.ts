@@ -57,13 +57,10 @@ export interface Idea {
   items: { id: number; title: string; link: string }[];
   made_by: string;
   created_at: number;
-  /** The slate task it became, like PER-31, once sent. */
-  task: string | null;
-  sent_at: number | null;
   dismissed_at: number | null;
 }
 
-export type IdeaState = 'open' | 'sent' | 'dismissed';
+export type IdeaState = 'open' | 'dismissed';
 
 /** How a background job last went. */
 export interface JobRun {

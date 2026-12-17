@@ -47,14 +47,12 @@ the user header (`KITE_USER_HEADER`) and sends the secret in
 
 ## 4. Connect slate
 
-In your login service make two agent tokens for slate: a read-only one
-for kite to read your Interests, and, if you want ideas sent to slate as
-tasks, a read-write one. Then in kite's Settings:
+In your login service make one agent token for slate. kite only reads
+your Interests, so read-only is enough; a read-write token works too. Then
+in kite's Settings:
 
 - `slate.url`: your slate's address.
-- `slate.token`: the read-only token.
-- `slate.write_token` and `slate.ideas_space`: only if ideas should go to
-  slate.
+- `slate.token`: the token.
 
 Press **Sync now** on the Settings page. Your Interests show in the
 sidebar; their feeds fill as sources are read.

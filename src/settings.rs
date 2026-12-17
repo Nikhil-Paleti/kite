@@ -59,25 +59,13 @@ pub const ALL: &[Setting] = &[
         key: "slate.token",
         kind: Kind::Secret,
         default: r#""""#,
-        about: "A read-only agent token for slate, made in your login service.",
+        about: "An agent token for slate, made in your login service. Read-only is enough: kite only reads your interests.",
     },
     Setting {
         key: "slate.sync_minutes",
         kind: Kind::Int { min: 1, max: 1440 },
         default: "15",
         about: "How often kite reads your interests from slate, in minutes.",
-    },
-    Setting {
-        key: "slate.write_token",
-        kind: Kind::Secret,
-        default: r#""""#,
-        about: "A read-write agent token for slate, used only to send an idea to slate as a task. Empty: ideas stay in kite.",
-    },
-    Setting {
-        key: "slate.ideas_space",
-        kind: Kind::Text,
-        default: r#""""#,
-        about: "The slate space key ideas go to as tasks, like PER. Empty: the interest's first space.",
     },
     Setting {
         key: "ideas.week_days",

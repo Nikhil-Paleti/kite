@@ -66,8 +66,8 @@ for name, why in (("Machine learning", "Faster inference at work"), ("Rust", "I 
 # kite's settings, as on the Settings page.
 W = "http://127.0.0.1:9000"
 s, b = call("PATCH", f"{KITE}/api/settings", {
-    "slate.url": SLATE, "slate.token": "tok-kite-read", "slate.write_token": "tok-kite-write",
-    "slate.ideas_space": "PER", "hn.api_url": f"{W}/hn/api/v1", "hf.api_url": f"{W}/hf/api",
+    "slate.url": SLATE, "slate.token": "tok-kite-read",
+    "hn.api_url": f"{W}/hn/api/v1", "hf.api_url": f"{W}/hf/api",
     "youtube.api_url": f"{W}/yt/youtube/v3", "youtube.api_key": "yt-key"}, ME)
 check("settings saved in one go", s == 200, b)
 check("secrets never come back", all("value" not in x for x in b["settings"] if x["kind"] == "secret"))
@@ -127,18 +127,15 @@ check("thumbs up and save", s == 200 and b["feedback"] == 1 and b["saved"], b)
 s, saved = call("GET", f"{KITE}/api/feed?view=saved", headers=ME)
 check("it's in Saved", any(i["id"] == top["id"] for i in saved["items"]), saved)
 
-# Ideas, made by kite through the API, sent to the real slate.
+# Ideas, made by kite through the API; they stay in kite.
 s, b = call("POST", f"{KITE}/api/ideas/run", None, ME)
 check("made ideas through the API", s == 200 and b["last_run"]["ok"], b)
 s, ideas = call("GET", f"{KITE}/api/ideas?state=open", headers=ME)
 check(f"{len(ideas['ideas'])} open ideas", s == 200 and ideas["ideas"], ideas)
 idea = ideas["ideas"][0]
-s, sent = call("POST", f"{KITE}/api/ideas/{idea['id']}/send", None, ME)
-check(f"sent an idea to slate as {sent.get('task')}", s == 200 and sent.get("task"), sent)
-s, tasks = call("GET", f"{SLATE}/api/tasks", headers=ME)
-mine = [t for t in tasks["tasks"] if t["title"] == idea["title"]]
-check("slate has the task, from kite's write token", mine and mine[0].get("identifier") == sent["task"], tasks)
-s, again = call("POST", f"{KITE}/api/ideas/{idea['id']}/send", None, ME)
-check("sending it twice is refused", s == 400, again)
+s, gone = call("POST", f"{KITE}/api/ideas/{idea['id']}/send", None, ME)
+check("kite has no way to send an idea to slate", s in (404, 405), gone)
+s, b = call("POST", f"{KITE}/api/ideas/{idea['id']}/dismiss", None, ME)
+check("set an idea aside", s == 200 and b["dismissed_at"], b)
 
 print(f"\n{passed} checks passed")
