@@ -25,6 +25,7 @@ pub const PROXY_SECRET: &str = "test-secret-0123456789abcdef0123456789abcdef";
 
 pub struct TestApp {
     pub router: Router,
+    db: Db,
 }
 
 /// A route behind the same login as the API, for testing the guards:
@@ -77,7 +78,8 @@ impl TestApp {
     /// A server on a given database, as after a restart.
     pub async fn on(db: Db, auth: Auth) -> Self {
         Self {
-            router: crate::build(AppState::new(db), auth, echo()),
+            router: crate::build(AppState::new(db.clone()), auth, echo()),
+            db,
         }
     }
 
@@ -118,6 +120,20 @@ impl TestApp {
                 .unwrap_or(Value::String(String::from_utf8_lossy(&bytes).into()))
         };
         (status, value)
+    }
+
+    /// Runs `f` on the test server's database, as kite's own code would.
+    pub async fn state_db<F>(&self, f: F)
+    where
+        F: FnOnce(&mut rusqlite::Connection) + Send + 'static,
+    {
+        self.db
+            .call(move |c| {
+                f(c);
+                Ok(())
+            })
+            .await
+            .unwrap();
     }
 
     pub async fn get(&self, uri: &str) -> (StatusCode, Value) {

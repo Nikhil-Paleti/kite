@@ -46,6 +46,11 @@ agent token for it (made on tessera's admin site). kite reads
 `GET /api/interests` shows it and how the last sync went, and
 `POST /api/interests/sync` syncs now. kite never changes your interests.
 
+Each interest can have watch terms, the words kite looks for in new items
+(like `tokio` or `speculative decoding`). They live in kite, not slate:
+`PUT /api/interests/{id}/watch-terms` with `{"terms": [...]}` replaces an
+interest's list, and `GET /api/interests` shows them.
+
 ## Login
 
 kite has no login of its own and won't start without one in front of it,

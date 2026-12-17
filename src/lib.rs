@@ -8,6 +8,7 @@ pub mod settings;
 pub mod slate;
 #[cfg(test)]
 pub(crate) mod testutil;
+pub mod watch;
 
 use axum::extract::{Request, State};
 use axum::http::{HeaderValue, StatusCode, header};
@@ -61,6 +62,7 @@ pub(crate) fn build(state: AppState, auth: auth::Auth, extra: Router<AppState>) 
         .route("/api/me", get(auth::me))
         .merge(settings::routes())
         .merge(slate::routes())
+        .merge(watch::routes())
         .merge(extra)
         .route_layer(axum::middleware::from_fn_with_state(
             auth.clone(),

@@ -227,7 +227,11 @@ pub fn spawn(state: AppState) -> tokio::task::JoinHandle<()> {
 /// kite's copy, gone ones left out, in slate's order: active first.
 pub fn list(c: &Connection) -> rusqlite::Result<Vec<Value>> {
     c.prepare(
-        "SELECT id, name, why, notes, state, spaces, synced_at FROM interests
+        "SELECT id, name, why, notes, state, spaces, synced_at,
+                (SELECT json_group_array(term) FROM
+                    (SELECT term FROM watch_terms w WHERE w.interest_id = interests.id
+                     ORDER BY position))
+         FROM interests
          WHERE gone = 0
          ORDER BY CASE state WHEN 'active' THEN 0 WHEN 'someday' THEN 1 ELSE 2 END,
                   position, name",
@@ -242,6 +246,8 @@ pub fn list(c: &Connection) -> rusqlite::Result<Vec<Value>> {
             "state": r.get::<_, String>(4)?,
             "spaces": serde_json::from_str::<Value>(&spaces).unwrap_or(json!([])),
             "synced_at": r.get::<_, i64>(6)?,
+            "watch_terms": serde_json::from_str::<Value>(&r.get::<_, String>(7)?)
+                .unwrap_or(json!([])),
         }))
     })?
     .collect()
@@ -312,6 +318,8 @@ mod tests {
         c.execute_batch(include_str!("../migrations/001_settings.sql"))
             .unwrap();
         c.execute_batch(include_str!("../migrations/002_interests.sql"))
+            .unwrap();
+        c.execute_batch(include_str!("../migrations/003_watch_terms.sql"))
             .unwrap();
         c
     }
