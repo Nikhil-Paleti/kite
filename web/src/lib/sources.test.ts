@@ -10,16 +10,16 @@ describe('source form', () => {
     expect(bodyOf(f, true)).toEqual({
       body: {
         kind: 'rss',
-        config: { url: 'https://x.dev/feed', only_matching: false },
+        config: { url: 'https://x.dev/feed' },
         all_interests: true,
         interests: [],
       },
     });
-    const g = { ...f, name: 'X', interest: 'ml', every: '90', onlyMatching: true };
+    const g = { ...f, name: 'X', interest: 'ml', every: '90' };
     expect(bodyOf(g, false)).toEqual({
       body: {
         name: 'X',
-        config: { url: 'https://x.dev/feed', only_matching: true },
+        config: { url: 'https://x.dev/feed' },
         all_interests: false,
         interests: ['ml'],
         every_minutes: 90,
@@ -37,7 +37,7 @@ describe('source form', () => {
     const s = {
       kind: 'rss',
       name: 'Blog',
-      config: { url: 'https://b/feed', only_matching: true },
+      config: { url: 'https://b/feed' },
       all_interests: true,
       interests: [],
       every_minutes: 60,
@@ -46,7 +46,6 @@ describe('source form', () => {
       kind: 'rss',
       name: 'Blog',
       config: { url: 'https://b/feed' },
-      onlyMatching: true,
       interest: '',
       every: '60',
     });

@@ -4,7 +4,6 @@
 export interface Filed {
   id: string;
   name: string;
-  matched: string[];
   score: number | null;
   summary: string | null;
   why: string | null;
@@ -125,7 +124,6 @@ export interface Interest {
   /** Where you ranked it, from 1: the top one counts most. */
   rank: number;
   why: string;
-  watch_terms: string[];
   /** Whether kite fetches, scores and makes ideas for it. */
   on: boolean;
 }

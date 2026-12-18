@@ -1,8 +1,8 @@
 <script lang="ts">
   // Adding or changing a source: its kind (only when adding), name, what
-  // its kind needs (a feed's address), whether to keep only items that
-  // match a watch term, the interest it's for, and how often to read it.
-  import { Button, Dialog, Select, Switch, TextField } from 'mica';
+  // its kind needs (a feed's address or its searches), the interest it's
+  // for, and how often to read it.
+  import { Button, Dialog, Select, TextField } from 'mica';
   import { api, problem } from '../lib/api';
   import { blankForm, bodyOf, formOf, kindName, type SourceForm } from '../lib/sources';
   import type { InterestCount, Source, SourceKind } from '../lib/types';
@@ -100,9 +100,6 @@
     {/each}
     <Select label="For" showLabel options={interestOptions} bind:value={form.interest} />
     <TextField label="Read every (minutes)" bind:value={form.every} placeholder="kite's default" description="Leave it empty for sources.default_minutes." />
-    <Switch bind:checked={form.onlyMatching} description="Drop items that don't mention any watch term.">
-      Only items that match
-    </Switch>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
   </div>
   {#snippet footer()}

@@ -51,14 +51,14 @@ Open **Interests** in the sidebar and press **Add interest** for each
 thing you follow, with why it matters to you: scoring and ideas read it.
 Switch one off there and kite stops fetching and scoring for it.
 
-## 5. Add sources and watch terms
+## 5. Add sources
 
 In **Settings**, each kind of source has its own page (Hacker News,
 arXiv, Hugging Face, Blogs, YouTube) with its settings and an
 **Add source** button. kite reads any RSS or Atom feed (an arXiv listing
 like `https://rss.arxiv.org/rss/cs.LG`, a blog, a YouTube channel), the
-Hacker News front page or a Hacker News search for your watch terms,
-Hugging Face daily papers, or a YouTube search for your watch terms
+Hacker News front page or a Hacker News search for what you type in,
+Hugging Face daily papers, or a YouTube search for what you type in
 (needs `youtube.api_key`). The sidebar has a feed for each kind.
 Each source is for every interest or one, and reads on its own interval.
 
@@ -84,7 +84,7 @@ The Settings page shows how scoring last went and what's waiting.
 `deploy/litestream.yml`, `litestream.service` and `litestream.env.example`
 stream the database to an S3-compatible bucket. Follow their comments. The
 items can be fetched again; the backup keeps your settings, sources,
-watch terms, marks and ideas.
+interests, marks and ideas.
 
 To restore on a new server, stop kite and run
 `litestream restore -config /etc/kite/litestream.yml /var/lib/kite/kite.db`

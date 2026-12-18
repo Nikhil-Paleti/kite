@@ -67,11 +67,6 @@ switches one (`{"on": false}`) or changes its name or why,
 `PUT /api/interests/order` ranks them (`{"ids": [...]}`, every interest
 once) and `DELETE` removes one (its items stay).
 
-Each interest can have watch terms, the words kite looks for in new items
-(like `tokio` or `speculative decoding`):
-`PUT /api/interests/{id}/watch-terms` with `{"terms": [...]}` replaces an
-interest's list, and `GET /api/interests` shows them.
-
 ## Sources
 
 A source is one place kite reads on a schedule. Each has its own interval
@@ -88,16 +83,15 @@ Kinds of source:
 | `rss` | `url` | Any RSS or Atom feed: an arXiv listing (`https://rss.arxiv.org/rss/cs.LG`), a blog, a YouTube channel (`https://www.youtube.com/feeds/videos.xml?channel_id=...`), GitHub releases (`https://github.com/OWNER/REPO/releases.atom`). |
 | `hf_papers` | none | Hugging Face daily papers (`hf.papers_per_day` of them); a paper also on arXiv is stored once. |
 | `hn_front` | none | The Hacker News front page (`hn.results_per_search` stories). |
-| `hn_search` | none | Hacker News stories from the last `hn.search_days` that mention each active interest's watch terms; tied to an interest, only that one's. |
-| `youtube_search` | none | YouTube videos from the last `youtube.search_days` for each watch term, one search per term, never more than `youtube.daily_calls` a day (UTC). Needs `youtube.api_key`. |
+| `hn_search` | `queries` | Hacker News stories from the last `hn.search_days` for each search in `queries` (one per line). |
+| `youtube_search` | `queries` | YouTube videos from the last `youtube.search_days` for each search in `queries`, one call per search, never more than `youtube.daily_calls` a day (UTC). Needs `youtube.api_key`. |
 
 What a source finds is stored once by its canonical address (tracking
 parameters dropped, arXiv and Hugging Face papers by their arXiv id,
-YouTube by video id) and filed under every active interest whose watch
-terms it mentions, or under the source's own interest. Noise rules are
-settings: `noise.blocked_domains`, `noise.blocked_words` and
-`noise.hn_min_points`. A source with `"only_matching": true` in its config
-keeps only items that fit an interest. Items you haven't saved are deleted
+YouTube by video id) and filed under every interest the source feeds
+(`"all_interests": true`, or the ones in `"interests"`) that's on; the
+analysis then says how well it fits each. Noise rules are settings:
+`noise.blocked_domains`, `noise.blocked_words` and `noise.hn_min_points`. Items you haven't saved are deleted
 after `items.keep_days`.
 
 ## Analysis
@@ -146,7 +140,7 @@ read tools.
 
 | Tool | Does |
 |---|---|
-| `list_interests` | Active interests with why, notes, watch terms, how many items wait, and thumbs up/down titles |
+| `list_interests` | Active interests with why, how many items wait, and thumbs up/down titles |
 | `list_items` | Items newest first, by state (`unscored`, `unread`, `saved`, `hidden`, `all`), interest, kind or time |
 | `get_item` | One item in full |
 | `score_items` | Saves 0-10 scores with a summary and why, per item and interest, up to 100 at a time; records who scored |

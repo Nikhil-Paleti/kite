@@ -1,5 +1,5 @@
 //! Hacker News, through its Algolia search API: the front page, and a
-//! search per interest for its watch terms.
+//! search for each of a source's queries.
 
 use std::time::Duration;
 

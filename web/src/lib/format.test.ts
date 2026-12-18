@@ -28,7 +28,6 @@ function item(over: Partial<Item>): Item {
 const filed = (score: number | null, summary: string | null) => ({
   id: 'x',
   name: 'X',
-  matched: [],
   score,
   summary,
   why: null,

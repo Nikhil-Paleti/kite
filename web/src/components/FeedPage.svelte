@@ -9,13 +9,11 @@
   import type { Item } from '../lib/types';
   import ItemActions from './ItemActions.svelte';
   import ItemRow from './ItemRow.svelte';
-  import WatchTermsDialog from './WatchTermsDialog.svelte';
 
   type Feed = Extract<Route, { page: 'feed' }>;
   let { route, counts }: { route: Feed; counts: CountsStore } = $props();
 
   const PAGE = 30;
-  let watching = $state(false);
   const TITLES: Record<string, [string, string]> = {
     today: ['Today', 'The best of the last day, across your interests.'],
     saved: ['Saved', 'What you kept for later.'],
@@ -103,24 +101,9 @@
   });
 </script>
 
-{#if route.view === 'interest' && route.interest}
-  <WatchTermsDialog
-    bind:open={watching}
-    interest={route.interest}
-    name={heading[0]}
-    onsaved={(terms) => toast(terms.length ? `Watching ${terms.length} terms` : 'No watch terms now')}
-  />
-{/if}
-
 <div class="page">
   <PageHeader title={heading[0]} description={heading[1]}>
     {#snippet actions()}
-      {#if route.view === 'interest' && route.interest}
-        <Button variant="ghost" onclick={() => (watching = true)}>
-          {#snippet icon()}<Icon name="tag" />{/snippet}
-          Watch terms
-        </Button>
-      {/if}
       <Button variant="ghost" label="Refresh" onclick={() => void load(false)}>
         {#snippet icon()}<Icon name="refresh" />{/snippet}
       </Button>

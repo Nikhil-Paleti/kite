@@ -27,7 +27,7 @@ pub const INVALID_PARAMS: i64 = -32602;
 
 /// What the server tells a model when it connects.
 const INSTRUCTIONS: &str = "kite is the owner's interest feed. The owner keeps their interests \
-in kite (each with why it matters and watch terms) and gathers new items from feeds, \
+in kite (each with why it matters) and gathers new items from feeds, \
 Hacker News, Hugging Face papers and YouTube, filed under the interests they fit. Start with \
 list_interests (first-ranked first; the owner counts those most, so score them first), then list_items (state unscored) to see what needs scoring. Items have numeric \
 ids. Score only from what an item says and what the interest is for; the owner's thumbs up \

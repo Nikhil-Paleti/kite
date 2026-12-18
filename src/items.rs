@@ -88,30 +88,10 @@ pub fn mentions(text: &str, term: &str) -> bool {
     false
 }
 
-/// An active interest and the words that file an item under it: its watch
-/// terms, or its name when it has none.
-#[derive(Clone, Debug)]
-pub struct Matcher {
-    pub interest: String,
-    pub terms: Vec<String>,
-}
-
-pub fn matchers(c: &Connection) -> rusqlite::Result<Vec<Matcher>> {
-    let ids: Vec<(String, String)> = c
-        .prepare("SELECT id, name FROM interests WHERE gone = 0 AND enabled = 1")?
-        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
-        .collect::<Result<_, _>>()?;
-    ids.into_iter()
-        .map(|(id, name)| {
-            let mut terms = crate::watch::get(c, &id)?;
-            if terms.is_empty() {
-                terms.push(name);
-            }
-            Ok(Matcher {
-                interest: id,
-                terms,
-            })
-        })
+/// The interests that are on.
+fn on_interests(c: &Connection) -> rusqlite::Result<Vec<String>> {
+    c.prepare_cached("SELECT id FROM interests WHERE gone = 0 AND enabled = 1")?
+        .query_map([], |r| r.get(0))?
         .collect()
 }
 
@@ -129,8 +109,6 @@ pub struct From<'a> {
     pub kind: &'a str,
     /// The interests the source feeds, all of them on.
     pub interests: &'a [String],
-    /// Drop items that fit no interest.
-    pub only_matching: bool,
 }
 
 /// Stores what a source found. An item found again keeps its first
@@ -142,8 +120,7 @@ pub fn store(
     rules: &Rules,
     now: i64,
 ) -> anyhow::Result<Stored> {
-    let matchers = matchers(c)?;
-    let active = |id: &str| matchers.iter().any(|m| m.interest == id);
+    let on = on_interests(c)?;
     let tx = c.transaction()?;
     let mut out = Stored::default();
     for f in found {
@@ -156,37 +133,18 @@ pub fn store(
             out.dropped += 1;
             continue;
         }
-        // Interests: the source's own, the ones it searched for, and the
-        // ones whose words it mentions.
-        let mut fits: Vec<(String, Vec<String>)> = Vec::new();
+        // Interests: the ones the source feeds, and the ones it found
+        // the item for, if they're on.
+        let mut fits: Vec<&str> = Vec::new();
         for id in from
             .interests
             .iter()
             .chain(f.interests.iter())
             .map(String::as_str)
         {
-            if active(id) && !fits.iter().any(|(i, _)| i == id) {
-                fits.push((id.to_owned(), Vec::new()));
+            if on.iter().any(|o| o == id) && !fits.contains(&id) {
+                fits.push(id);
             }
-        }
-        for m in &matchers {
-            let hit: Vec<String> = m
-                .terms
-                .iter()
-                .filter(|t| mentions(title, t) || mentions(&f.text, t))
-                .cloned()
-                .collect();
-            if hit.is_empty() {
-                continue;
-            }
-            match fits.iter_mut().find(|(i, _)| *i == m.interest) {
-                Some((_, terms)) => terms.extend(hit),
-                None => fits.push((m.interest.clone(), hit)),
-            }
-        }
-        if from.only_matching && fits.is_empty() {
-            out.dropped += 1;
-            continue;
         }
 
         let existing: Option<i64> = tx
@@ -230,15 +188,10 @@ pub fn store(
                 tx.last_insert_rowid()
             }
         };
-        for (interest, terms) in fits {
+        for interest in fits {
             tx.execute(
-                "INSERT INTO item_interests (item_id, interest_id, matched) VALUES (?1, ?2, ?3)
-                 ON CONFLICT (item_id, interest_id) DO UPDATE SET matched = (
-                     SELECT json_group_array(value) FROM (
-                         SELECT DISTINCT value FROM (
-                             SELECT value FROM json_each(item_interests.matched)
-                             UNION ALL SELECT value FROM json_each(excluded.matched))))",
-                params![id, interest, json!(terms).to_string()],
+                "INSERT OR IGNORE INTO item_interests (item_id, interest_id) VALUES (?1, ?2)",
+                params![id, interest],
             )?;
         }
     }
@@ -397,7 +350,7 @@ pub fn get(c: &Connection, id: i64) -> rusqlite::Result<Option<serde_json::Value
     };
     let filed: Vec<serde_json::Value> = c
         .prepare_cached(
-            "SELECT ii.interest_id, n.name, ii.matched, ii.score, ii.summary, ii.why,
+            "SELECT ii.interest_id, n.name, ii.score, ii.summary, ii.why,
                     ii.scored_by, ii.scored_at
              FROM item_interests ii JOIN interests n ON n.id = ii.interest_id
              WHERE ii.item_id = ?1 AND n.gone = 0 ORDER BY n.rank, n.name",
@@ -406,13 +359,11 @@ pub fn get(c: &Connection, id: i64) -> rusqlite::Result<Option<serde_json::Value
             Ok(json!({
                 "id": r.get::<_, String>(0)?,
                 "name": r.get::<_, String>(1)?,
-                "matched": serde_json::from_str::<serde_json::Value>(&r.get::<_, String>(2)?)
-                    .unwrap_or(json!([])),
-                "score": r.get::<_, Option<f64>>(3)?,
-                "summary": r.get::<_, Option<String>>(4)?,
-                "why": r.get::<_, Option<String>>(5)?,
-                "scored_by": r.get::<_, Option<String>>(6)?,
-                "scored_at": r.get::<_, Option<i64>>(7)?,
+                "score": r.get::<_, Option<f64>>(2)?,
+                "summary": r.get::<_, Option<String>>(3)?,
+                "why": r.get::<_, Option<String>>(4)?,
+                "scored_by": r.get::<_, Option<String>>(5)?,
+                "scored_at": r.get::<_, Option<i64>>(6)?,
             }))
         })?
         .collect::<Result<_, _>>()?;
@@ -587,7 +538,6 @@ pub(crate) mod tests {
                     params![id, name, state],
                 )?;
             }
-            crate::watch::set(c, "gpu", &["CUDA".into(), "triton".into()])?;
             Ok(())
         })
         .await
@@ -603,12 +553,12 @@ pub(crate) mod tests {
         }
     }
 
+    /// A feed that feeds every interest, the one that's off too.
     fn rss<'a>() -> From<'a> {
         From {
             source_id: None,
             kind: "rss",
-            interests: &[],
-            only_matching: false,
+            interests: Box::leak(Box::new(["rust".into(), "gpu".into(), "chess".into()])),
         }
     }
 
@@ -668,19 +618,25 @@ pub(crate) mod tests {
             )?;
             assert_eq!((points, comments.as_str(), kind.as_str()), (50, "https://news.ycombinator.com/item?id=1", "rss"));
 
-            let filed: Vec<(String, String, String)> = c
+            let filed: Vec<(String, String)> = c
                 .prepare(
-                    "SELECT i.title, ii.interest_id, ii.matched FROM item_interests ii
-                     JOIN items i ON i.id = ii.item_id ORDER BY i.title",
+                    "SELECT i.title, ii.interest_id FROM item_interests ii
+                     JOIN items i ON i.id = ii.item_id ORDER BY i.title, ii.interest_id",
                 )?
-                .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
                 .collect::<Result<_, _>>()?;
-            // Chess is someday, so its item is kept but filed nowhere.
+            // Filed under what the feed feeds, whatever the words say; chess
+            // is off, so nothing is filed under it.
+            let under = |t: &str, i: &str| (t.to_owned(), i.to_owned());
             assert_eq!(
                 filed,
                 [
-                    ("Faster CUDA".into(), "gpu".into(), r#"["CUDA"]"#.into()),
-                    ("Rust 2024".into(), "rust".into(), r#"["Rust"]"#.into()),
+                    under("Chess openings", "gpu"),
+                    under("Chess openings", "rust"),
+                    under("Faster CUDA", "gpu"),
+                    under("Faster CUDA", "rust"),
+                    under("Rust 2024", "gpu"),
+                    under("Rust 2024", "rust"),
                 ]
             );
             Ok(())
@@ -690,7 +646,7 @@ pub(crate) mod tests {
     }
 
     #[tokio::test]
-    async fn a_source_files_under_its_interest_and_can_drop_the_rest() {
+    async fn a_source_files_under_its_interests_and_what_it_searched_for() {
         let db = db_with_interests().await;
         db.call(|c| {
             let rules = Rules::default();
@@ -699,7 +655,6 @@ pub(crate) mod tests {
                 source_id: None,
                 kind: "rss",
                 interests: &rust,
-                only_matching: true,
             };
             let mut searched = found("https://a.example/1", "Nothing in the words");
             searched.interests = vec!["gpu".into(), "chess".into()];
@@ -711,25 +666,6 @@ pub(crate) mod tests {
                 1,
             )?;
             assert_eq!(got.new, 2);
-            let picky = From {
-                interests: &[],
-                ..tied
-            };
-            let got = store(
-                c,
-                &picky,
-                vec![found("https://a.example/3", "Other")],
-                &rules,
-                1,
-            )?;
-            assert_eq!(
-                got,
-                Stored {
-                    new: 0,
-                    seen: 0,
-                    dropped: 1
-                }
-            );
             let n: i64 = c.query_row(
                 "SELECT count(*) FROM item_interests WHERE item_id =
                      (SELECT id FROM items WHERE url = 'https://a.example/1')",
@@ -789,7 +725,6 @@ pub(crate) mod tests {
                 source_id: None,
                 kind: "rss",
                 interests: &[],
-                only_matching: false,
             };
             store(
                 c,

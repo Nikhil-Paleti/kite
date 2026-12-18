@@ -80,11 +80,7 @@ fn exists(c: &Connection, id: &str) -> rusqlite::Result<bool> {
 /// says whether kite fetches, scores and makes ideas for it.
 pub fn list(c: &Connection) -> rusqlite::Result<Vec<Value>> {
     c.prepare(
-        "SELECT id, name, why,
-                (SELECT json_group_array(term) FROM
-                    (SELECT term FROM watch_terms w WHERE w.interest_id = interests.id
-                     ORDER BY position)),
-                enabled
+        "SELECT id, name, why, enabled
          FROM interests
          WHERE gone = 0
          ORDER BY rank, name COLLATE NOCASE",
@@ -94,9 +90,7 @@ pub fn list(c: &Connection) -> rusqlite::Result<Vec<Value>> {
             "id": r.get::<_, String>(0)?,
             "name": r.get::<_, String>(1)?,
             "why": r.get::<_, String>(2)?,
-            "watch_terms": serde_json::from_str::<Value>(&r.get::<_, String>(3)?)
-                .unwrap_or(json!([])),
-            "on": r.get::<_, bool>(4)?,
+            "on": r.get::<_, bool>(3)?,
         }))
     })?
     .collect::<rusqlite::Result<Vec<Value>>>()

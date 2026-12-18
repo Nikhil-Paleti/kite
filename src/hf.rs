@@ -125,7 +125,6 @@ mod tests {
                     source_id: None,
                     kind: "rss",
                     interests: &[],
-                    only_matching: false,
                 },
                 vec![crate::items::tests::found(
                     "https://arxiv.org/abs/2412.00001v1",

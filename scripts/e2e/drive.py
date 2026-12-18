@@ -70,9 +70,8 @@ for name, why in (("Machine learning", "Faster inference at work"), ("Rust", "I 
     s, b = call("POST", f"{KITE}/api/interests", {"name": name, "why": why}, ME)
     check(f"added interest {name}", s == 200 and b["why"] == why and b["on"], b)
     ids[name] = b["id"]
-for name, terms in (("Machine learning", ["speculative decoding"]), ("Rust", ["tokio", "axum"])):
-    s, b = call("PUT", f"{KITE}/api/interests/{ids[name]}/watch-terms", {"terms": terms}, ME)
-    check(f"watch terms for {name}", s == 200 and b["watch_terms"] == terms, b)
+s, b = call("PUT", f"{KITE}/api/interests/{ids['Rust']}/watch-terms", {"terms": ["tokio"]}, ME)
+check("there are no watch terms any more", s in (404, 405), b)
 
 # A third interest, switched off.
 s, bread = call("POST", f"{KITE}/api/interests", {"name": "Bread baking", "why": "weekends"}, ME)

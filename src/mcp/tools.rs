@@ -46,8 +46,7 @@ pub const TOOLS: &[Tool] = &[
         name: "list_interests",
         title: "List interests",
         description: "Lists the interests the owner switched on, the one they rank highest \
-        first: id, name, rank (1 matters most), why it matters, \
-        watch terms (the words kite files items under it by), how many items wait to be \
+        first: id, name, rank (1 matters most), why it matters, how many items wait to be \
         scored, and feedback: titles the owner gave a thumbs up or down under it. Call this \
         first.",
         schema: no_args,
@@ -547,19 +546,22 @@ mod tests {
                     ('chess', 'Chess', '', 0)",
             )
             .unwrap();
-            crate::watch::set(c, "gpu", &["CUDA".into()]).unwrap();
             let from = From {
                 source_id: None,
                 kind: "rss",
                 interests: &[],
-                only_matching: false,
+            };
+            let under = |link: &str, title: &str, interest: &str| {
+                let mut f = found(link, title);
+                f.interests = vec![interest.to_owned()];
+                f
             };
             store(
                 c,
                 &from,
                 vec![
-                    found("https://a.example/1", "Rust 2024 ships"),
-                    found("https://a.example/2", "A CUDA trick"),
+                    under("https://a.example/1", "Rust 2024 ships", "rust"),
+                    under("https://a.example/2", "A CUDA trick", "gpu"),
                     found("https://a.example/3", "Unrelated news"),
                 ],
                 &Rules::default(),
@@ -612,7 +614,7 @@ mod tests {
         .await;
         assert_eq!(got["items"][0]["title"], "Rust 2024 ships");
         let (_, got) = tool(&app, "list_items", json!({ "interest": "gpu" })).await;
-        assert_eq!(got["items"][0]["interests"][0]["matched"], json!(["CUDA"]));
+        assert_eq!(got["items"][0]["interests"][0]["id"], "gpu");
 
         let id = got["items"][0]["id"].clone();
         let (err, got) = tool(&app, "get_item", json!({ "id": id })).await;

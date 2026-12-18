@@ -27,7 +27,7 @@ use crate::{AppState, now_ms, settings};
 pub struct Kind {
     pub kind: &'static str,
     pub about: &'static str,
-    /// What its `config` takes, besides `only_matching`, for the app's form.
+    /// What its `config` takes, for the app's form.
     pub config: &'static [(&'static str, &'static str)],
 }
 
@@ -75,10 +75,6 @@ fn check_config(kind: &str, config: Value) -> Result<Value, String> {
     let Value::Object(mut map) = config else {
         return Err("config takes an object".into());
     };
-    match map.get("only_matching") {
-        None | Some(Value::Bool(_)) => {}
-        Some(_) => return Err("config.only_matching takes true or false".into()),
-    }
     if kind == "rss" {
         let url = map
             .get("url")
@@ -428,7 +424,6 @@ pub async fn run(state: &AppState, source: Source) -> anyhow::Result<items::Stor
                         source_id: Some(source.id),
                         kind: &source.kind,
                         interests: &interests,
-                        only_matching: source.config["only_matching"].as_bool().unwrap_or(false),
                     };
                     let now = now_ms();
                     let stored = items::store(c, &from, fetched.found, &rules, now)?;
@@ -852,7 +847,6 @@ mod tests {
         for body in [
             json!({ "kind": "gopher" }),
             json!({ "kind": "test", "config": [] }),
-            json!({ "kind": "test", "config": { "only_matching": "yes" } }),
             json!({ "kind": "test", "interests": ["nope"] }),
             json!({ "kind": "test", "every_minutes": 0 }),
         ] {

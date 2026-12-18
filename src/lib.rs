@@ -23,7 +23,6 @@ pub mod settings;
 pub mod sources;
 #[cfg(test)]
 pub(crate) mod testutil;
-pub mod watch;
 pub mod web;
 pub mod youtube;
 
@@ -103,7 +102,6 @@ pub(crate) fn build(state: AppState, auth: auth::Auth, extra: Router<AppState>) 
     let api = Router::new()
         .route("/api/me", get(auth::me))
         .merge(settings::routes())
-        .merge(watch::routes())
         .merge(interests::routes())
         .merge(sources::routes())
         .merge(mcp::routes())
