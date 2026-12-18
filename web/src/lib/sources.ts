@@ -1,6 +1,6 @@
 // The add and edit form for a source, and what it sends.
 
-import type { Source, SourceKind } from './types';
+import type { SharedLink, Source, SourceKind } from './types';
 
 export const KIND_NAMES: Record<string, string> = {
   rss: 'RSS or Atom feed',
@@ -21,6 +21,13 @@ export function pulled(kind: string): boolean {
 /** Whether Add source offers a kind: kite makes Shared itself. */
 export function addable(kind: string): boolean {
   return kind !== 'shared';
+}
+
+/** What adding a link did, in a few words. */
+export function sharedWords(out: SharedLink): string {
+  if (!out.new) return 'kite already had that link';
+  if (out.page.ok || out.page.message === 'the title and text came with it') return 'Link added to Shared';
+  return `Link added to Shared, without its page: ${out.page.message}`;
 }
 
 export function kindName(kind: string): string {

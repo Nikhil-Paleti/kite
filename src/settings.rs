@@ -230,6 +230,33 @@ pub const ALL: &[Setting] = &[
         about: "How many days kite keeps items you haven't saved. 0 keeps them forever.",
     },
     Setting {
+        key: "share.read_pages",
+        kind: Kind::Bool,
+        default: "true",
+        about: "Read a shared link's page for its title and text, so it's analyzed on what it says.",
+    },
+    Setting {
+        key: "share.x_oembed_url",
+        kind: Kind::Url,
+        default: "\"https://publish.x.com/oembed\"",
+        about: "X's oEmbed endpoint, which gives a shared X post's text with no key. Empty keeps X posts as links only.",
+    },
+    Setting {
+        key: "share.page_kb",
+        kind: Kind::Int {
+            min: 16,
+            max: 20480,
+        },
+        default: "1024",
+        about: "The most of a shared page kite reads, in KB.",
+    },
+    Setting {
+        key: "share.private_addresses",
+        kind: Kind::Bool,
+        default: "false",
+        about: "Read shared links on this machine or a private network too. Off keeps a link from making kite reach inside the network it runs on.",
+    },
+    Setting {
         key: "analysis.endpoint_url",
         kind: Kind::Url,
         default: r#""""#,

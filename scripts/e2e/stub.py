@@ -109,6 +109,18 @@ class World(Base):
                 {"post": {"uri": f"at://did:plc:{who}/app.bsky.feed.post/b3", "author": {"handle": who},
                           "record": {"text": "a reply", "createdAt": iso(NOW - 60), "reply": {"root": {}, "parent": {}}}}},
             ]})
+        if u.path.startswith("/pages/"):
+            name = u.path.rsplit("/", 1)[-1]
+            return self.send(200, f"""<html><head><title>{name.title()} notes</title>
+                <meta name="description" content="What we learned about {name}."></head>
+                <body><nav><p>Home</p></nav><article><p>Fused {name} run <a href="/x">twice</a> as fast.</p></article></body></html>""",
+                             "text/html; charset=utf-8")
+        if u.path == "/oembed":
+            if q.get("url") != "https://x.com/tri_dao/status/1234":
+                return self.send(404, {"error": "no such post"})
+            return self.send(200, {"author_name": "Tri Dao", "url": q["url"],
+                                   "html": '<blockquote class="twitter-tweet"><p lang="en" dir="ltr">FlashAttention 4 is out<br><br>'
+                                           'It&#39;s fast</p>&mdash; Tri Dao (@tri_dao)</blockquote>'})
         if u.path == "/log":
             return self.send(200, LOG)
         self.send(404, {"error": "no such stub"})

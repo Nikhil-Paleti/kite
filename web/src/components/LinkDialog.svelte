@@ -56,7 +56,7 @@
 >
   <div class="fields">
     <TextField label="Address" bind:value={url} placeholder="https://" inputmode="url" required />
-    <TextField label="Title" description="Optional; kite uses the address when it's empty." bind:value={title} />
+    <TextField label="Title" description="Optional; kite reads it from the page when it's empty." bind:value={title} />
     {#if error}<p class="error" role="alert">{error}</p>{/if}
   </div>
   {#snippet footer()}

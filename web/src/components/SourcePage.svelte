@@ -7,7 +7,7 @@
   import type { CountsStore } from '../lib/counts.svelte';
   import type { Router } from '../lib/router.svelte';
   import { href } from '../lib/route';
-  import { bodyOf, everyWords, formOf, kindName, pulled, type SourceForm } from '../lib/sources';
+  import { bodyOf, everyWords, formOf, kindName, pulled, sharedWords, type SourceForm } from '../lib/sources';
   import type { Interest, Item, Source, SourceKind } from '../lib/types';
   import ItemRow from './ItemRow.svelte';
   import LinkDialog from './LinkDialog.svelte';
@@ -225,7 +225,7 @@
 <LinkDialog
   bind:open={adding}
   onadded={(out) => {
-    toast(out.new ? 'Link added' : 'kite already had that link');
+    toast(sharedWords(out));
     void load(id);
     void counts.load();
   }}

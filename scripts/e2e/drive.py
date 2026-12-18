@@ -164,18 +164,27 @@ err, out = mcp("tok-agent", "list_items", {"interest": ids["Rust"], "kinds": ["a
 check("the agent's item is filed under Rust", not err and [i["title"] for i in out["items"]] == ["axum v9 is out"], out)
 
 # Sharing a link: it goes into Shared, not Saved, from the app or a phone's shortcut.
-link = {"url": "https://lab.example/notes/attention?utm_source=share", "title": "Notes on attention"}
+s, b = call("PATCH", f"{KITE}/api/settings", {"share.private_addresses": True, "share.x_oembed_url": f"{W}/oembed"}, ME)
+check("shared links may read the stand-in sites", s == 200, b)
+link = {"url": f"{W}/pages/attention?utm_source=share"}
 s, b = call("POST", f"{KITE}/api/shared", link, ME)
 check("added a link from the app; it isn't saved", s == 200 and b["new"] and b["item"]["kind"] == "shared"
       and not b["item"]["saved"] and b["item"]["interests"], b)
+check("kite read its page for the title and text", b["page"]["ok"] and b["item"]["title"] == "Attention notes"
+      and b["item"]["text"] == "What we learned about attention.\n\nFused attention run twice as fast.", b)
 shared = b["source"]
 s, b = call("POST", f"{KITE}/api/shared", link, ME)
 check("the same link again is kept once", s == 200 and not b["new"] and b["source"] == shared, b)
-kernels = {"url": "https://lab.example/notes/kernels", "title": "Kernel notes"}
+kernels = {"url": f"{W}/pages/kernels", "title": "Kernel notes"}
 s, b = call("POST", f"{KITE}/api/shared", kernels, {"authorization": "Bearer tok-kite-read"})
 check("a read-only token can't share a link", s == 403, b)
 s, b = call("POST", f"{KITE}/api/shared", kernels, {"authorization": "Bearer tok-agent"})
 check("a shortcut with a read-write token shares a link", s == 200 and b["new"] and b["source"] == shared, b)
+check("its title is kept, and the page gives the text", b["item"]["title"] == "Kernel notes"
+      and b["item"]["text"].startswith("What we learned about kernels."), b)
+s, b = call("POST", f"{KITE}/api/shared", {"url": "https://x.com/tri_dao/status/1234"}, ME)
+check("an X post's text comes from X's oEmbed", s == 200 and b["page"]["ok"] and b["item"]["title"] == "FlashAttention 4 is out"
+      and b["item"]["text"] == "FlashAttention 4 is out\nIt's fast" and b["item"]["author"] == "Tri Dao", b)
 s, b = call("POST", f"{KITE}/api/shared", {"url": "javascript:alert(1)"}, ME)
 check("Shared takes web addresses only", s == 400, b)
 s, b = call("POST", f"{KITE}/api/sources", {"kind": "shared", "name": "Another"}, ME)
@@ -187,7 +196,8 @@ mine = [x for x in all_sources["sources"] if x["kind"] == "shared"]
 check("one Shared source, with its last link", len(mine) == 1 and mine[0]["name"] == "Shared"
       and mine[0]["last"]["message"] == "added a link", mine)
 s, b = call("GET", f"{KITE}/api/feed?view=all&source={shared}", headers=ME)
-check("Shared's page lists both links", s == 200 and sorted(i["title"] for i in b["items"]) == ["Kernel notes", "Notes on attention"], b)
+check("Shared's page lists the three links", s == 200 and sorted(i["title"] for i in b["items"])
+      == ["Attention notes", "FlashAttention 4 is out", "Kernel notes"], b)
 s, saved = call("GET", f"{KITE}/api/feed?view=saved", headers=ME)
 check("Saved doesn't have them", not any(i["kind"] == "shared" for i in saved["items"]), saved)
 

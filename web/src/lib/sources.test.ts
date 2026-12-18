@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addable, blankForm, bodyOf, everyWords, formOf, pulled, splitEvery } from './sources';
+import { addable, blankForm, bodyOf, everyWords, formOf, pulled, sharedWords, splitEvery } from './sources';
 import type { Source } from './types';
 
 const rss = { kind: 'rss', about: '', config: { url: "The feed's address." } };
@@ -83,5 +83,17 @@ describe('kinds kite pulls', () => {
     expect(pulled('shared')).toBe(false);
     expect(addable('agent')).toBe(true);
     expect(addable('shared')).toBe(false);
+  });
+});
+
+describe('adding a link', () => {
+  const out = (isNew: boolean, ok: boolean, message: string) =>
+    ({ item: {} as never, new: isNew, source: 1, page: { ok, message } });
+  it('says what happened', () => {
+    expect(sharedWords(out(true, true, 'read the page'))).toBe('Link added to Shared');
+    expect(sharedWords(out(false, false, 'kite already had it'))).toBe('kite already had that link');
+    expect(sharedWords(out(true, false, "it's on a private address"))).toBe(
+      "Link added to Shared, without its page: it's on a private address",
+    );
   });
 });

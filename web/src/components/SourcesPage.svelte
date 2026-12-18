@@ -4,6 +4,7 @@
   import { Button, Icon, PageHeader, toast } from 'mica';
   import type { CountsStore } from '../lib/counts.svelte';
   import { href } from '../lib/route';
+  import { sharedWords } from '../lib/sources';
   import type { Router } from '../lib/router.svelte';
   import LinkDialog from './LinkDialog.svelte';
   import SourceList from './SourceList.svelte';
@@ -40,7 +41,7 @@
 <LinkDialog
   bind:open={adding}
   onadded={(out) => {
-    toast(out.new ? 'Link added to Shared' : 'kite already had that link');
+    toast(sharedWords(out));
     version += 1;
     void counts.load();
   }}

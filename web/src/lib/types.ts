@@ -103,6 +103,8 @@ export interface SharedLink {
   new: boolean;
   /** The Shared source's id. */
   source: number;
+  /** How reading the link's page went. */
+  page: { ok: boolean; message: string };
 }
 
 /** A kind of source kite can read, and what its config takes. */

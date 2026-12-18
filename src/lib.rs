@@ -18,6 +18,7 @@ pub mod items;
 pub mod jobs;
 pub mod llm;
 pub mod mcp;
+pub mod page;
 pub mod quota;
 pub mod same_site;
 pub mod settings;

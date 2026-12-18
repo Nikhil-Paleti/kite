@@ -97,7 +97,7 @@ Kinds of source:
 | `hn_front` | none | The Hacker News front page (`hn.results_per_search` stories). |
 | `hn_search` | `queries` | Hacker News stories from the last `hn.search_days` for each search in `queries` (one per line). |
 | `agent` | none | Nothing: an agent you run adds its items with the MCP tool `add_items`. Its schedule is how often the agent should deliver, and kite marks the source late when it doesn't. |
-| `shared` | none | Links you share: the Add link button, or `POST /api/shared` with `{url, title?, text?}` from a caller that can write. kite makes this one source itself the first time you share a link, and never pulls it. Sharing doesn't save a link. |
+| `shared` | none | Links you share: the Add link button, or `POST /api/shared` with `{url, title?, text?}` from a caller that can write. kite makes this one source itself the first time you share a link, and never pulls it. When the title or text is missing, kite reads the page for them (an X post's text comes from X's free oEmbed endpoint, `share.x_oembed_url`). Sharing doesn't save a link. |
 | `youtube_search` | `queries` | YouTube videos from the last `youtube.search_days` for each search in `queries`, one call per search, never more than `youtube.daily_calls` a day (UTC). Needs `youtube.api_key`. |
 
 What a source finds is stored once by its canonical address (tracking

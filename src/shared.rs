@@ -6,8 +6,11 @@
 //! doesn't save a link; save it like any other item.
 //!
 //! `POST /api/shared` takes `{url, title?, text?}` and answers with the
-//! item, whether it was new, and the Shared source's id. It needs a caller
-//! that can write. A link kite already had is kept as it was.
+//! item, whether it was new, the Shared source's id, and how reading its
+//! page went. It needs a caller that can write. When the title or text is
+//! missing, kite reads the page for them (see [`crate::page`]); a page it
+//! can't read still leaves the link. A link kite already had is kept as it
+//! was, and its page isn't read again.
 
 use axum::extract::State;
 use axum::routing::post;
@@ -18,6 +21,7 @@ use serde_json::{Value, json};
 
 use crate::error::{ApiError, ApiResult};
 use crate::items::{self, Found, Rules};
+use crate::page::Page;
 use crate::{AppState, canon, now_ms, settings, sources};
 
 /// The kind of the source shared links go into.
@@ -120,15 +124,46 @@ async fn share(State(state): State<AppState>, Json(link): Json<Link>) -> ApiResu
         .as_deref()
         .map(str::trim)
         .filter(|t| !t.is_empty())
-        .unwrap_or(&url)
-        .to_owned();
+        .map(str::to_owned);
+    let text = link.text.unwrap_or_default().trim().to_owned();
+    let key = canon::canonical(&url).unwrap_or_default();
+    let had = state
+        .db
+        .call(move |c| {
+            Ok(
+                c.query_row("SELECT 1 FROM items WHERE url = ?1", [&key], |_| Ok(()))
+                    .optional()?
+                    .is_some(),
+            )
+        })
+        .await?;
+    let (page, read) = if had {
+        (
+            Page::default(),
+            json!({ "ok": false, "message": "kite already had it" }),
+        )
+    } else if title.is_some() && !text.is_empty() {
+        (
+            Page::default(),
+            json!({ "ok": false, "message": "the title and text came with it" }),
+        )
+    } else {
+        match crate::page::read(&state, &url).await {
+            Ok(p) => (p, json!({ "ok": true, "message": "read the page" })),
+            Err(why) => (Page::default(), json!({ "ok": false, "message": why })),
+        }
+    };
     let found = Found {
+        title: title
+            .or_else(|| Some(page.title).filter(|t| !t.is_empty()))
+            .unwrap_or_else(|| url.clone()),
+        text: if text.is_empty() { page.text } else { text },
+        author: page.author,
         link: url,
-        title,
-        text: link.text.unwrap_or_default(),
         ..Found::default()
     };
-    let out = state.db.call(move |c| store(c, found, now_ms())).await?;
+    let mut out = state.db.call(move |c| store(c, found, now_ms())).await?;
+    out["page"] = read;
     Ok(Json(out))
 }
 
@@ -138,9 +173,23 @@ mod tests {
     use crate::testutil::TestApp;
     use axum::http::{Method, StatusCode};
 
+    /// A test server that reads no pages.
+    async fn quiet() -> TestApp {
+        let app = TestApp::new().await;
+        let (status, body) = app
+            .request(
+                Method::PATCH,
+                "/api/settings",
+                Some(json!({ "share.read_pages": false })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        app
+    }
+
     #[tokio::test]
     async fn a_shared_link_goes_into_shared_not_saved() {
-        let app = TestApp::new().await;
+        let app = quiet().await;
         let (status, body) = app
             .request(
                 Method::POST,
@@ -202,7 +251,7 @@ mod tests {
 
     #[tokio::test]
     async fn shared_takes_web_addresses_only_and_isnt_added_by_hand() {
-        let app = TestApp::new().await;
+        let app = quiet().await;
         for url in ["", "notes", "ftp://a.example/x", "javascript:alert(1)"] {
             let (status, body) = app
                 .request(Method::POST, "/api/shared", Some(json!({ "url": url })))
@@ -221,7 +270,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_shared_link_feeds_the_interests_that_are_on() {
-        let app = TestApp::new().await;
+        let app = quiet().await;
         for (name, why) in [("GPU kernels", "I write them"), ("Rust", "I use it")] {
             let (status, body) = app
                 .request(
@@ -243,6 +292,115 @@ mod tests {
             body["item"]["interests"].as_array().unwrap().len(),
             2,
             "{body}"
+        );
+    }
+
+    async fn fake_web() -> String {
+        use axum::extract::Query;
+        use axum::routing::get;
+        use std::collections::HashMap;
+        let app = axum::Router::new()
+            .route(
+                "/article",
+                get(|| async {
+                    axum::response::Html(
+                        r#"<title>Kernels</title><meta name="description" content="A note on kernels.">
+                        <article><p>Fused, they run <a href="/x">twice</a> as fast.</p></article>"#,
+                    )
+                }),
+            )
+            .route(
+                "/paper.pdf",
+                get(|| async { ([("content-type", "application/pdf")], "%PDF-1.7") }),
+            )
+            .route(
+                "/oembed",
+                get(|Query(q): Query<HashMap<String, String>>| async move {
+                    assert_eq!(q["url"], "https://x.com/tri_dao/status/1234?s=20");
+                    assert_eq!(q["omit_script"], "true");
+                    axum::Json(json!({
+                        "author_name": "Tri Dao",
+                        "html": "<blockquote class=\"twitter-tweet\"><p lang=\"en\">FlashAttention 4 is out<br>Details soon</p>&mdash; Tri Dao</blockquote>",
+                    }))
+                }),
+            );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        base
+    }
+
+    async fn share_url(app: &TestApp, body: Value) -> Value {
+        let (status, body) = app.request(Method::POST, "/api/shared", Some(body)).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        body
+    }
+
+    #[tokio::test]
+    async fn kite_reads_a_shared_page_and_an_x_post() {
+        let app = TestApp::new().await;
+        let base = fake_web().await;
+
+        // Pages on this machine aren't read until that's allowed.
+        let body = share_url(&app, json!({ "url": format!("{base}/article") })).await;
+        assert_eq!(
+            body["page"]["message"], "it's on a private address",
+            "{body}"
+        );
+        assert_eq!(body["item"]["title"], format!("{base}/article"));
+
+        app.request(
+            Method::PATCH,
+            "/api/settings",
+            Some(json!({
+                "share.private_addresses": true,
+                "share.x_oembed_url": format!("{base}/oembed"),
+            })),
+        )
+        .await;
+        let body = share_url(&app, json!({ "url": format!("{base}/article#read") })).await;
+        assert_eq!(body["page"]["message"], "kite already had it", "{body}");
+
+        let body = share_url(&app, json!({ "url": format!("{base}/article?v=2") })).await;
+        assert_eq!(body["page"]["ok"], true, "{body}");
+        assert_eq!(body["item"]["title"], "Kernels");
+        assert_eq!(
+            body["item"]["text"],
+            "A note on kernels.\n\nFused, they run twice as fast."
+        );
+
+        let body = share_url(&app, json!({ "url": format!("{base}/paper.pdf") })).await;
+        assert_eq!(
+            body["page"]["message"], "it's application/pdf, not a page",
+            "{body}"
+        );
+        assert_eq!(body["item"]["title"], format!("{base}/paper.pdf"));
+
+        let body = share_url(
+            &app,
+            json!({ "url": "https://x.com/tri_dao/status/1234?s=20" }),
+        )
+        .await;
+        assert_eq!(body["page"]["ok"], true, "{body}");
+        assert_eq!(body["item"]["title"], "FlashAttention 4 is out");
+        assert_eq!(
+            body["item"]["text"],
+            "FlashAttention 4 is out\nDetails soon"
+        );
+        assert_eq!(body["item"]["author"], "Tri Dao");
+
+        // A title you give is kept; the page fills in the text.
+        let body = share_url(
+            &app,
+            json!({ "url": format!("{base}/article?v=3"), "title": "My name for it" }),
+        )
+        .await;
+        assert_eq!(body["item"]["title"], "My name for it");
+        assert!(
+            body["item"]["text"]
+                .as_str()
+                .unwrap()
+                .starts_with("A note on kernels.")
         );
     }
 }
