@@ -155,6 +155,24 @@ pub const ALL: &[Setting] = &[
         about: "How far back a Hacker News search looks, in days.",
     },
     Setting {
+        key: "bluesky.api_url",
+        kind: Kind::Url,
+        default: r#""https://public.api.bsky.app""#,
+        about: "The Bluesky API kite reads posts from. The public one needs no account.",
+    },
+    Setting {
+        key: "bluesky.posts_per_follow",
+        kind: Kind::Int { min: 1, max: 100 },
+        default: "30",
+        about: "How many of the newest posts kite asks for from each person, list or feed a Bluesky source follows.",
+    },
+    Setting {
+        key: "bluesky.reposts",
+        kind: Kind::Bool,
+        default: "false",
+        about: "Keep reposts from the people a Bluesky source follows, not only their own posts. Replies are always left out.",
+    },
+    Setting {
         key: "hf.api_url",
         kind: Kind::Url,
         default: r#""https://huggingface.co/api""#,

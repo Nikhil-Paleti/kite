@@ -84,14 +84,15 @@ as long after each failure, up to `sources.max_backoff_minutes`.
 `GET /api/sources` lists them with how the last read went; `POST`,
 `PATCH` and `DELETE` on `/api/sources` add, change and remove them, and
 `POST /api/sources/{id}/run` reads one now. Feeds are asked only for what
-changed since the last pull (ETag and Last-Modified), and Hacker News and
-Hugging Face skip what kite already has.
+changed since the last pull (ETag and Last-Modified), and Hacker News,
+Hugging Face and Bluesky skip what kite already has.
 
 Kinds of source:
 
 | Kind | Config | What it reads |
 | --- | --- | --- |
 | `rss` | `url` | Any RSS or Atom feed: an arXiv listing (`https://rss.arxiv.org/rss/cs.LG`), a blog, a YouTube channel (`https://www.youtube.com/feeds/videos.xml?channel_id=...`), GitHub releases (`https://github.com/OWNER/REPO/releases.atom`). |
+| `bluesky` | `follows` | Posts from each person, list or feed in `follows` (one per line: a handle like `@alice.bsky.social`, or a bsky.app address), through Bluesky's public API with no account: the newest `bluesky.posts_per_follow`, no replies, reposts only if `bluesky.reposts` is on, and only what's newer than the last pull. A post that links somewhere is stored as that link, with the post as its comments. |
 | `hf_papers` | none | Hugging Face daily papers (`hf.papers_per_day` of them); a paper also on arXiv is stored once. |
 | `hn_front` | none | The Hacker News front page (`hn.results_per_search` stories). |
 | `hn_search` | `queries` | Hacker News stories from the last `hn.search_days` for each search in `queries` (one per line). |

@@ -58,6 +58,7 @@ export const GENERAL: SettingsPage[] = [
     icon: 'layers',
     about: 'How kite talks to the sites it pulls from: their addresses, keys and limits. Add and change sources on the Sources page.',
     sections: [
+      { title: 'Bluesky', keys: prefix('bluesky') },
       { title: 'Hacker News', keys: (k) => prefix('hn')(k) || k === 'noise.hn_min_points' },
       { title: 'Hugging Face papers', keys: prefix('hf') },
       { title: 'YouTube', keys: prefix('youtube') },

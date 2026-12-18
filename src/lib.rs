@@ -3,6 +3,7 @@
 pub mod analysis;
 pub mod analyzer;
 pub mod auth;
+pub mod bluesky;
 pub mod canon;
 pub mod db;
 pub mod error;

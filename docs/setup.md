@@ -57,7 +57,8 @@ its items aren't analyzed, it leaves Today, and no ideas are made for it.
 Open **Sources** in the sidebar and press **Add source**. kite reads any
 RSS or Atom feed (an arXiv listing like `https://rss.arxiv.org/rss/cs.LG`,
 a blog, a YouTube channel), the Hacker News front page or a Hacker News
-search for what you type in, Hugging Face daily papers, or a YouTube search
+search for what you type in, Hugging Face daily papers, the people, lists and feeds you follow on
+Bluesky, or a YouTube search
 for what you type in (needs `youtube.api_key`, under **Settings**,
 **Readers**). A source of kind agent is one an agent fills over MCP. Each
 source feeds the interests you pick (all of them at first) and is pulled on

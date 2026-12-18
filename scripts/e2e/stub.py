@@ -2,7 +2,7 @@
 
 Port 7000: a login service shaped like tessera's forward auth.
 Port 9000: an RSS feed, Hacker News search, Hugging Face papers, YouTube
-search, and an OpenAI-compatible chat endpoint.
+search, Bluesky's public API, and an OpenAI-compatible chat endpoint.
 """
 import json, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -95,6 +95,20 @@ class World(Base):
                  "snippet": {"title": f"Talk: {term} in practice", "description": "A conference talk.",
                              "channelTitle": "Conf", "publishedAt": "2026-12-15T00:00:00Z",
                              "thumbnails": {"medium": {"url": "https://i.ytimg.com/vi/x/mqdefault.jpg"}}}}]})
+        if u.path == "/bsky/xrpc/app.bsky.feed.getAuthorFeed":
+            who = q.get("actor", "")
+            iso = lambda t: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t))
+            return self.send(200, {"feed": [
+                {"post": {"uri": f"at://did:plc:{who}/app.bsky.feed.post/b1", "author": {"handle": who, "displayName": "Alice"},
+                          "record": {"text": "Notes on tokio's new scheduler\nThread below.", "createdAt": iso(NOW - 600)}}},
+                {"post": {"uri": f"at://did:plc:{who}/app.bsky.feed.post/b2", "author": {"handle": who},
+                          "record": {"text": "Good read", "createdAt": iso(NOW - 1200)},
+                          "embed": {"$type": "app.bsky.embed.external#view", "external": {
+                              "uri": "https://blog.example/1", "title": "Speculative decoding, explained",
+                              "description": "How draft models make LLMs faster."}}}},
+                {"post": {"uri": f"at://did:plc:{who}/app.bsky.feed.post/b3", "author": {"handle": who},
+                          "record": {"text": "a reply", "createdAt": iso(NOW - 60), "reply": {"root": {}, "parent": {}}}}},
+            ]})
         if u.path == "/log":
             return self.send(200, LOG)
         self.send(404, {"error": "no such stub"})

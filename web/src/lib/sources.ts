@@ -4,6 +4,7 @@ import type { Source, SourceKind } from './types';
 
 export const KIND_NAMES: Record<string, string> = {
   rss: 'RSS or Atom feed',
+  bluesky: 'Bluesky',
   hf_papers: 'Hugging Face papers',
   hn_front: 'Hacker News front page',
   hn_search: 'Hacker News search',
@@ -36,7 +37,7 @@ export function splitEvery(minutes: number): { every: string; unit: Unit } {
 export interface SourceForm {
   kind: string;
   name: string;
-  /** One text per config key the kind takes: url, or searches one per line. */
+  /** One text per config key the kind takes: url, or searches or follows one per line. */
   config: Record<string, string>;
   /** Feeds every interest that's on, or only `interests`. */
   all: boolean;

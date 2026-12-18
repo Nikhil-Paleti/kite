@@ -1,6 +1,6 @@
 <script lang="ts">
   // A source's fields, for adding one and on its own page: its name, what
-  // its kind needs (a feed's address, or searches one per line), how often
+  // its kind needs (a feed's address, or searches or follows one per line), how often
   // to pull it, and which interests it feeds.
   import { Checkbox, Select, Switch, TextField } from 'mica';
   import { kindName, type SourceForm, type Unit } from '../lib/sources';
@@ -29,6 +29,8 @@
   {#each Object.entries(kind?.config ?? {}) as [key, about] (key)}
     {#if key === 'queries'}
       <TextField label="Searches" description={about} multiline rows={4} bind:value={form.config[key]} />
+    {:else if key === 'follows'}
+      <TextField label="Follows" description={about} multiline rows={4} bind:value={form.config[key]} />
     {:else}
       <TextField label={key === 'url' ? 'Address' : key} description={about} bind:value={form.config[key]} />
     {/if}

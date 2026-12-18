@@ -44,6 +44,14 @@ pub const KINDS: &[Kind] = &[
         config: &[],
     },
     Kind {
+        kind: "bluesky",
+        about: "Bluesky posts from people, lists and feeds you follow, through Bluesky's public API (no account needed). A post that links somewhere is kept as that link.",
+        config: &[(
+            "follows",
+            "Who to follow, one per line: a handle like @alice.bsky.social, or a bsky.app address for a person, a list or a feed.",
+        )],
+    },
+    Kind {
         kind: "hf_papers",
         about: "Hugging Face daily papers. A paper also found on arXiv is stored once.",
         config: &[],
@@ -93,6 +101,10 @@ fn check_config(kind: &str, config: Value) -> Result<Value, String> {
         }
         let url = url.to_owned();
         map.insert("url".into(), json!(url));
+    }
+    if kind == "bluesky" {
+        let follows = crate::bluesky::follows_of(map.get("follows").unwrap_or(&Value::Null))?;
+        map.insert("follows".into(), json!(follows));
     }
     if kind == "hn_search" || kind == "youtube_search" {
         let queries = queries_of(map.get("queries").unwrap_or(&Value::Null))?;
@@ -147,6 +159,11 @@ async fn fetch(state: &AppState, s: &Source, timeout: Duration) -> anyhow::Resul
                 }
                 None => Ok(unchanged(s)),
             }
+        }
+        "bluesky" => {
+            let follows = crate::bluesky::follows_of(&s.config["follows"]).unwrap_or_default();
+            let (found, cursor) = crate::bluesky::read(state, &follows, timeout, &s.cursor).await?;
+            Ok(Fetched::new(found, cursor))
         }
         "hf_papers" => match crate::hf::daily(state, timeout, &s.cursor).await? {
             Some((found, cursor)) => Ok(Fetched::new(found, cursor)),

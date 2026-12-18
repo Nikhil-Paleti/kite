@@ -60,7 +60,7 @@ check("kite knows who's signed in", s == 200 and b["user"] == "me" and b["via"] 
 W = "http://127.0.0.1:9000"
 s, b = call("PATCH", f"{KITE}/api/settings", {
     "hn.api_url": f"{W}/hn/api/v1", "hf.api_url": f"{W}/hf/api",
-    "youtube.api_url": f"{W}/yt/youtube/v3", "youtube.api_key": "yt-key"}, ME)
+    "youtube.api_url": f"{W}/yt/youtube/v3", "youtube.api_key": "yt-key", "bluesky.api_url": f"{W}/bsky"}, ME)
 check("settings saved in one go", s == 200, b)
 check("secrets never come back", all("value" not in x for x in b["settings"] if x["kind"] == "secret"))
 
@@ -98,6 +98,7 @@ check("the sidebar shows only interests that are on", sorted(i["name"] for i in 
 for body in ({"kind": "rss", "name": "Example blog", "config": {"url": f"{W}/feed.xml"}},
              {"kind": "hn_front"}, {"kind": "hn_search", "config": {"queries": "speculative decoding\ntokio"}},
              {"kind": "hf_papers"},
+             {"kind": "bluesky", "name": "Bluesky", "config": {"follows": "@alice.example"}},
              {"kind": "youtube_search", "interests": [ids["Rust"]], "config": {"queries": ["tokio", "axum"]}}):
     s, src = call("POST", f"{KITE}/api/sources", body, ME)
     check(f"added source {body['kind']}", s in (200, 201), src)
@@ -115,6 +116,10 @@ hf = next(x for x in srcs["sources"] if x["kind"] == "hf_papers")
 s, only = call("GET", f"{KITE}/api/feed?view=all&source={hf['id']}", headers=ME)
 check(f"All filtered to one source has {len(only['items'])} items, all its own",
       s == 200 and only["items"] and all(i["kind"] == "hf_papers" for i in only["items"]), only)
+bs = [i for i in items if i["kind"] == "bluesky"]
+check("Bluesky gave a post and kept its link to the blog once",
+      [i["title"] for i in bs] == ["Notes on tokio's new scheduler"]
+      and sum(i["url"] == "https://blog.example/1" for i in items) == 1, bs)
 s, gone = call("GET", f"{KITE}/api/feed?view=hn", headers=ME)
 check("per-source feeds are gone", s == 400, gone)
 s, counts = call("GET", f"{KITE}/api/feed/counts", headers=ME)
