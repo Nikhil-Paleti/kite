@@ -97,6 +97,14 @@ export interface Source {
   late: boolean;
 }
 
+/** A link added to the Shared source, and whether kite already had it. */
+export interface SharedLink {
+  item: Item;
+  new: boolean;
+  /** The Shared source's id. */
+  source: number;
+}
+
 /** A kind of source kite can read, and what its config takes. */
 export interface SourceKind {
   kind: string;

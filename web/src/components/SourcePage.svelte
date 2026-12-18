@@ -7,9 +7,10 @@
   import type { CountsStore } from '../lib/counts.svelte';
   import type { Router } from '../lib/router.svelte';
   import { href } from '../lib/route';
-  import { bodyOf, everyWords, formOf, kindName, type SourceForm } from '../lib/sources';
+  import { bodyOf, everyWords, formOf, kindName, pulled, type SourceForm } from '../lib/sources';
   import type { Interest, Item, Source, SourceKind } from '../lib/types';
   import ItemRow from './ItemRow.svelte';
+  import LinkDialog from './LinkDialog.svelte';
   import SourceFields from './SourceFields.svelte';
 
   let { id, counts, router }: { id: number; counts: CountsStore; router: Router } = $props();
@@ -28,6 +29,8 @@
   let confirming = $state(false);
 
   const agent = $derived(source?.kind === 'agent');
+  const shared = $derived(source?.kind === 'shared');
+  let adding = $state(false);
   const back = { page: 'sources' } as const;
 
   async function load(at: number) {
@@ -152,32 +155,41 @@
   {:else}
     <PageHeader class="flush" title={source.name === source.kind ? kindName(source.kind) : source.name} description={kind?.about}>
       {#snippet actions()}
-        {#if !agent}
+        {#if shared}
+          <Button variant="primary" onclick={() => (adding = true)}>
+            {#snippet icon()}<Icon name="plus" size="sm" />{/snippet}
+            Add link
+          </Button>
+        {:else if source && pulled(source.kind)}
           <Button loading={pulling} disabled={!source?.enabled} onclick={() => void pull()}>
             {#snippet icon()}<Icon name="refresh" size="sm" />{/snippet}
             Pull now
           </Button>
         {/if}
-        <Switch checked={source?.enabled ?? false} onchange={(on) => void setEnabled(on)}>On</Switch>
+        {#if !shared}
+          <Switch checked={source?.enabled ?? false} onchange={(on) => void setEnabled(on)}>On</Switch>
+        {/if}
       {/snippet}
     </PageHeader>
 
     <section class="status" aria-label="How it's going">
       <p>
-        {kindName(source.kind)} · {everyWords(source.every_minutes)}
+        {kindName(source.kind)}{#if !shared} · {everyWords(source.every_minutes)}{/if}
         {#if source.late}<Badge color="warn" size="sm">Late</Badge>{/if}
       </p>
       <p class:bad={source.last.ok === false}>
         {#if source.last.at === null}
-          {agent ? 'Nothing delivered yet.' : 'Not pulled yet.'}
+          {shared ? 'Nothing shared yet.' : agent ? 'Nothing delivered yet.' : 'Not pulled yet.'}
         {:else}
           <Icon name={source.last.ok ? 'check' : 'close'} size="sm" />
-          {agent ? 'Last delivery' : 'Last pull'}: {source.last.message || (source.last.ok ? 'done' : 'failed')} ·
+          {shared ? 'Last link' : agent ? 'Last delivery' : 'Last pull'}: {source.last.message || (source.last.ok ? 'done' : 'failed')} ·
           <RelativeTime value={source.last.at} />
           {#if source.fails > 1}({source.fails} failures in a row){/if}
         {/if}
       </p>
-      {#if source.enabled && !agent}
+      {#if shared}
+        <p>Links you add here or share to kite land in this source. Sharing doesn't save them.</p>
+      {:else if source.enabled && !agent}
         <p>Next pull <RelativeTime value={source.next_at} /></p>
       {:else if agent}
         <p>An agent sends this source's items over MCP with add_items, using source {source.id}.</p>
@@ -209,6 +221,15 @@
     {/if}
   {/if}
 </div>
+
+<LinkDialog
+  bind:open={adding}
+  onadded={(out) => {
+    toast(out.new ? 'Link added' : 'kite already had that link');
+    void load(id);
+    void counts.load();
+  }}
+/>
 
 <style>
   .page {

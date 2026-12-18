@@ -21,6 +21,7 @@ pub mod mcp;
 pub mod quota;
 pub mod same_site;
 pub mod settings;
+pub mod shared;
 pub mod sources;
 #[cfg(test)]
 pub(crate) mod testutil;
@@ -105,6 +106,7 @@ pub(crate) fn build(state: AppState, auth: auth::Auth, extra: Router<AppState>) 
         .merge(settings::routes())
         .merge(interests::routes())
         .merge(sources::routes())
+        .merge(shared::routes())
         .merge(mcp::routes())
         .merge(ideas::routes())
         .merge(analysis::routes())

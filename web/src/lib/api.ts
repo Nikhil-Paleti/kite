@@ -14,6 +14,7 @@ import type {
   JobRun,
   AnalysisStatus,
   Setting,
+  SharedLink,
   Source,
   SourcesList,
   View,
@@ -141,6 +142,11 @@ export class Api {
 
   removeSource(id: number): Promise<unknown> {
     return this.json(`/api/sources/${id}`, { method: 'DELETE' });
+  }
+
+  /** Adds a link to the Shared source. */
+  share(body: Record<string, string>): Promise<SharedLink> {
+    return this.json('/api/shared', { method: 'POST', body });
   }
 
   /** Reads a source now; returns it with how the read went. */

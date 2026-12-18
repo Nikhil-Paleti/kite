@@ -5,7 +5,7 @@
   import { Badge, Button, EmptyState, Icon, RelativeTime, SkeletonRows, Subhead, Switch, toast } from 'mica';
   import { api, problem } from '../lib/api';
   import type { CountsStore } from '../lib/counts.svelte';
-  import { everyWords, kindName } from '../lib/sources';
+  import { addable, everyWords, kindName, pulled } from '../lib/sources';
   import type { Interest, Source, SourcesList } from '../lib/types';
   import SourceDialog from './SourceDialog.svelte';
 
@@ -41,7 +41,9 @@
 
   const shown = $derived(data ? (only ? data.sources.filter(only) : data.sources) : []);
   const kinds = $derived(
-    data ? (allowed ? data.kinds.filter((k) => allowed.includes(k.kind)) : data.kinds) : [],
+    data
+      ? data.kinds.filter((k) => addable(k.kind) && (!allowed || allowed.includes(k.kind)))
+      : [],
   );
 
   async function load() {
@@ -124,7 +126,7 @@
           <div class="main">
             <a class="name" href={href(s)} onclick={(e) => onopen(s, e)}>{s.name === s.kind ? kindName(s.kind) : s.name}</a>
             <p class="meta">
-              {kindName(s.kind)} · for {feeds(s)} · {everyWords(s.every_minutes)}
+              {kindName(s.kind)} · for {feeds(s)}{#if s.kind !== 'shared'} · {everyWords(s.every_minutes)}{/if}
             </p>
             <p class="status" class:bad={s.last.ok === false}>
               {#if s.last.at === null}
@@ -136,14 +138,16 @@
               {/if}
               {#if s.late}<Badge color="warn" size="sm">Late</Badge>{/if}
             </p>
-            {#if s.enabled && s.kind !== 'agent'}
+            {#if s.kind === 'shared'}
+              <p class="meta">Links you share land here.</p>
+            {:else if s.enabled && pulled(s.kind)}
               <p class="meta">Next pull <RelativeTime value={s.next_at} /></p>
             {:else if s.enabled}
               <p class="meta">An agent sends its items over MCP.</p>
             {/if}
           </div>
           <div class="end">
-            {#if s.kind !== 'agent'}
+            {#if pulled(s.kind)}
               <Button
                 variant="ghost"
                 size="sm"
@@ -155,7 +159,9 @@
                 {#snippet icon()}<Icon name="refresh" size="sm" />{/snippet}
               </Button>
             {/if}
-            <Switch size="sm" checked={s.enabled} aria-label="Read {s.name}" onchange={(on) => void setEnabled(s, on)} />
+            {#if s.kind !== 'shared'}
+              <Switch size="sm" checked={s.enabled} aria-label="Read {s.name}" onchange={(on) => void setEnabled(s, on)} />
+            {/if}
           </div>
         </li>
       {/each}

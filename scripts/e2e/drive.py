@@ -163,6 +163,34 @@ check(f"the agent source shows its last delivery: {after.get('last', {}).get('me
 err, out = mcp("tok-agent", "list_items", {"interest": ids["Rust"], "kinds": ["agent"], "state": "all"})
 check("the agent's item is filed under Rust", not err and [i["title"] for i in out["items"]] == ["axum v9 is out"], out)
 
+# Sharing a link: it goes into Shared, not Saved, from the app or a phone's shortcut.
+link = {"url": "https://lab.example/notes/attention?utm_source=share", "title": "Notes on attention"}
+s, b = call("POST", f"{KITE}/api/shared", link, ME)
+check("added a link from the app; it isn't saved", s == 200 and b["new"] and b["item"]["kind"] == "shared"
+      and not b["item"]["saved"] and b["item"]["interests"], b)
+shared = b["source"]
+s, b = call("POST", f"{KITE}/api/shared", link, ME)
+check("the same link again is kept once", s == 200 and not b["new"] and b["source"] == shared, b)
+kernels = {"url": "https://lab.example/notes/kernels", "title": "Kernel notes"}
+s, b = call("POST", f"{KITE}/api/shared", kernels, {"authorization": "Bearer tok-kite-read"})
+check("a read-only token can't share a link", s == 403, b)
+s, b = call("POST", f"{KITE}/api/shared", kernels, {"authorization": "Bearer tok-agent"})
+check("a shortcut with a read-write token shares a link", s == 200 and b["new"] and b["source"] == shared, b)
+s, b = call("POST", f"{KITE}/api/shared", {"url": "javascript:alert(1)"}, ME)
+check("Shared takes web addresses only", s == 400, b)
+s, b = call("POST", f"{KITE}/api/sources", {"kind": "shared", "name": "Another"}, ME)
+check("Shared isn't added by hand", s == 400, b)
+s, b = call("POST", f"{KITE}/api/sources/{shared}/run", None, ME)
+check("kite doesn't pull Shared", s == 400, b)
+s, all_sources = call("GET", f"{KITE}/api/sources", headers=ME)
+mine = [x for x in all_sources["sources"] if x["kind"] == "shared"]
+check("one Shared source, with its last link", len(mine) == 1 and mine[0]["name"] == "Shared"
+      and mine[0]["last"]["message"] == "added a link", mine)
+s, b = call("GET", f"{KITE}/api/feed?view=all&source={shared}", headers=ME)
+check("Shared's page lists both links", s == 200 and sorted(i["title"] for i in b["items"]) == ["Kernel notes", "Notes on attention"], b)
+s, saved = call("GET", f"{KITE}/api/feed?view=saved", headers=ME)
+check("Saved doesn't have them", not any(i["kind"] == "shared" for i in saved["items"]), saved)
+
 s, today = call("GET", f"{KITE}/api/feed?view=today", headers=ME)
 w = today.get("waiting", {})
 check(f"Today folds {w.get('count')} new items that wait, the next run takes them",

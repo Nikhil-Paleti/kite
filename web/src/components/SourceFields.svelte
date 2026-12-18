@@ -36,12 +36,14 @@
     {/if}
   {/each}
 
-  <fieldset class="every">
-    <legend>{agent ? 'The agent sends items every' : 'Pull every'}</legend>
-    <TextField label="How many" hideLabel bind:value={form.every} placeholder="default" inputmode="numeric" />
-    <Select label="Unit" options={UNITS} bind:value={form.unit} />
-  </fieldset>
-  <p class="hint">Leave it empty to use the default from Settings.</p>
+  {#if form.kind !== 'shared'}
+    <fieldset class="every">
+      <legend>{agent ? 'The agent sends items every' : 'Pull every'}</legend>
+      <TextField label="How many" hideLabel bind:value={form.every} placeholder="default" inputmode="numeric" />
+      <Select label="Unit" options={UNITS} bind:value={form.unit} />
+    </fieldset>
+    <p class="hint">Leave it empty to use the default from Settings.</p>
+  {/if}
 
   <fieldset class="interests">
     <legend>Feeds</legend>

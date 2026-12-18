@@ -10,7 +10,18 @@ export const KIND_NAMES: Record<string, string> = {
   hn_search: 'Hacker News search',
   youtube_search: 'YouTube search',
   agent: 'An agent, over MCP',
+  shared: 'Shared links',
 };
+
+/** Whether kite pulls a kind on a schedule: not an agent's, not Shared. */
+export function pulled(kind: string): boolean {
+  return kind !== 'agent' && kind !== 'shared';
+}
+
+/** Whether Add source offers a kind: kite makes Shared itself. */
+export function addable(kind: string): boolean {
+  return kind !== 'shared';
+}
 
 export function kindName(kind: string): string {
   return KIND_NAMES[kind] ?? kind;

@@ -66,6 +66,11 @@ pub const KINDS: &[Kind] = &[
         about: "Hacker News stories from the last hn.search_days that match your searches.",
         config: &[("queries", "What to search for, one search per line.")],
     },
+    Kind {
+        kind: "shared",
+        about: "Links you share with kite: from Add link, your phone's share sheet, the bookmarklet or a shortcut. kite makes this source the first time you share a link.",
+        config: &[],
+    },
     #[cfg(test)]
     Kind {
         kind: "test",
@@ -78,6 +83,21 @@ pub const KINDS: &[Kind] = &[
         config: &[("queries", "What to search for, one search per line.")],
     },
 ];
+
+/// Whether kite pulls this kind on a schedule. An agent delivers its own
+/// items, and Shared takes what you share.
+pub fn pulled(kind: &str) -> bool {
+    !matches!(kind, "agent" | crate::shared::KIND)
+}
+
+/// Why kite doesn't pull a kind it doesn't pull.
+fn not_pulled(kind: &str) -> &'static str {
+    if kind == crate::shared::KIND {
+        "Shared takes the links you share; kite doesn't pull it"
+    } else {
+        "an agent adds this source's items over MCP; kite doesn't pull it"
+    }
+}
 
 fn kind(name: &str) -> Option<&'static Kind> {
     KINDS.iter().find(|k| k.kind == name)
@@ -182,7 +202,7 @@ async fn fetch(state: &AppState, s: &Source, timeout: Duration) -> anyhow::Resul
                 crate::youtube::search(state, &queries(s), timeout, &s.cursor).await?;
             Ok(Fetched::new(found, cursor))
         }
-        "agent" => bail!("an agent adds this source's items over MCP; kite doesn't pull it"),
+        "agent" | "shared" => bail!("{}", not_pulled(&s.kind)),
         #[cfg(test)]
         "test" => Ok(Fetched::new(test_fetch(&s.config)?, s.cursor.clone())),
         other => bail!("kite can't read {other} sources"),
@@ -442,7 +462,7 @@ fn one(c: &Connection, id: i64) -> rusqlite::Result<Option<Value>> {
     .transpose()
 }
 
-fn load(c: &Connection, id: i64) -> rusqlite::Result<Option<Source>> {
+pub(crate) fn load(c: &Connection, id: i64) -> rusqlite::Result<Option<Source>> {
     c.query_row(
         &format!("SELECT {COLUMNS} FROM sources WHERE id = ?1"),
         [id],
@@ -561,7 +581,7 @@ pub async fn run_due(state: &AppState) -> anyhow::Result<Option<i64>> {
         .call(move |c| {
             Ok(c.prepare(&format!(
                 "SELECT {COLUMNS} FROM sources
-                 WHERE enabled = 1 AND kind != 'agent' AND next_at <= ?1
+                 WHERE enabled = 1 AND kind NOT IN ('agent', 'shared') AND next_at <= ?1
                  ORDER BY next_at, id"
             ))?
             .query_map([now], source_of)?
@@ -576,7 +596,8 @@ pub async fn run_due(state: &AppState) -> anyhow::Result<Option<i64>> {
         .call(|c| {
             items::prune(c, now_ms())?;
             Ok(c.query_row(
-                "SELECT min(next_at) FROM sources WHERE enabled = 1 AND kind != 'agent'",
+                "SELECT min(next_at) FROM sources
+                 WHERE enabled = 1 AND kind NOT IN ('agent', 'shared')",
                 [],
                 |r| r.get(0),
             )?)
@@ -714,6 +735,11 @@ async fn add(State(state): State<AppState>, Json(body): Json<NewSource>) -> ApiR
             KINDS.iter().map(|k| k.kind).collect::<Vec<_>>().join(", ")
         ))
     })?;
+    if k.kind == crate::shared::KIND {
+        return Err(ApiError::BadRequest(
+            "kite makes the Shared source itself the first time you share a link".into(),
+        ));
+    }
     let config =
         check_config(k.kind, body.config.unwrap_or(json!({}))).map_err(ApiError::BadRequest)?;
     let name = body
@@ -838,10 +864,8 @@ async fn run_now(State(state): State<AppState>, Path(id): Path<i64>) -> ApiResul
         .call(move |c| Ok(load(c, id)?))
         .await?
         .ok_or_else(|| ApiError::NotFound("no such source".into()))?;
-    if source.kind == "agent" {
-        return Err(ApiError::BadRequest(
-            "an agent adds this source's items over MCP; kite doesn't pull it".into(),
-        ));
+    if !pulled(&source.kind) {
+        return Err(ApiError::BadRequest(not_pulled(&source.kind).into()));
     }
     let _ = run(&state, source).await;
     state.wake.notify_one();

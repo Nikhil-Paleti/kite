@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blankForm, bodyOf, everyWords, formOf, splitEvery } from './sources';
+import { addable, blankForm, bodyOf, everyWords, formOf, pulled, splitEvery } from './sources';
 import type { Source } from './types';
 
 const rss = { kind: 'rss', about: '', config: { url: "The feed's address." } };
@@ -72,5 +72,16 @@ describe('schedules in words', () => {
     expect(everyWords(1440)).toBe('every day');
     expect(everyWords(2880)).toBe('every 2 days');
     expect(everyWords(90)).toBe('every 90 minutes');
+  });
+});
+
+describe('kinds kite pulls', () => {
+  it('pulls readers, not agents or Shared, and offers every kind but Shared', () => {
+    expect(pulled('rss')).toBe(true);
+    expect(pulled('bluesky')).toBe(true);
+    expect(pulled('agent')).toBe(false);
+    expect(pulled('shared')).toBe(false);
+    expect(addable('agent')).toBe(true);
+    expect(addable('shared')).toBe(false);
   });
 });
