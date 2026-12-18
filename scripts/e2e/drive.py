@@ -140,6 +140,15 @@ check(f"Today has {len(today['items'])} items that scored high enough", s == 200
 top = today["items"][0]
 check("Today's items carry a summary", any(f.get("summary") for f in top["interests"]), top)
 
+s, counts = call("GET", f"{KITE}/api/analysis", headers=ME)
+check("nothing waits to be analyzed", s == 200 and counts["waiting"] == 0 and counts["analyzed"] > 0, counts)
+s, b = call("POST", f"{KITE}/api/items/{top['id']}/analyze-again", None, ME)
+check("sent one item back to be analyzed again", s == 200 and all(f["score"] is None for f in b["interests"]), b)
+s, counts = call("GET", f"{KITE}/api/analysis", headers=ME)
+check("it waits again", s == 200 and counts["waiting"] == 1, counts)
+s, b = call("POST", f"{KITE}/api/scoring/run", None, ME)
+check("and was analyzed again", s == 200 and b["unscored"] == 0, b)
+
 # Marks.
 s, b = call("PATCH", f"{KITE}/api/items/{top['id']}", {"feedback": 1, "saved": True}, ME)
 check("thumbs up and save", s == 200 and b["feedback"] == 1 and b["saved"], b)

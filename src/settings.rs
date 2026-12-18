@@ -251,6 +251,12 @@ pub const ALL: &[Setting] = &[
         about: "For endpoint scoring: the most items kite sends to the model in a day (UTC), to cap what it costs. 0 sends none.",
     },
     Setting {
+        key: "analysis.lease_minutes",
+        kind: Kind::Int { min: 1, max: 1440 },
+        default: "30",
+        about: "How long an analyzer holds a batch of items before they go back to the queue, in minutes.",
+    },
+    Setting {
         key: "scoring.feedback_examples",
         kind: Kind::Int { min: 0, max: 100 },
         default: "10",

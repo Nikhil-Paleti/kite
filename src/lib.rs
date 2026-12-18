@@ -1,5 +1,6 @@
 //! kite server library: the HTTP app and everything behind it.
 
+pub mod analysis;
 pub mod auth;
 pub mod canon;
 pub mod db;
@@ -106,6 +107,7 @@ pub(crate) fn build(state: AppState, auth: auth::Auth, extra: Router<AppState>) 
         .merge(sources::routes())
         .merge(mcp::routes())
         .merge(ideas::routes())
+        .merge(analysis::routes())
         .merge(scorer::routes())
         .merge(ideas_job::routes())
         .merge(feed_api::routes())
