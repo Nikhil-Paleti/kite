@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use anyhow::Context;
 use serde::Deserialize;
+use serde_json::{Map, Value, json};
 
 use crate::feed::{clip, plain};
 use crate::items::Found;
@@ -95,17 +96,23 @@ pub async fn front(state: &AppState, timeout: Duration) -> anyhow::Result<Vec<Fo
         .collect())
 }
 
-/// Stories from the last `hn.search_days` that match each of `queries`,
-/// one search each.
+/// Stories that match each of `queries`, one search each: from the last
+/// `hn.search_days` the first time, then only those posted since that
+/// search last ran. Returns them with when each search ran, in `cursor`'s
+/// shape.
 pub async fn search(
     state: &AppState,
     queries: &[String],
     timeout: Duration,
-) -> anyhow::Result<Vec<Found>> {
+    cursor: &Value,
+) -> anyhow::Result<(Vec<Found>, Value)> {
     let a = ask(state).await?;
-    let since = (crate::now_ms() / 1000) - a.days.max(1) * 86_400;
+    let now = crate::now_ms() / 1000;
+    let window = now - a.days.max(1) * 86_400;
     let mut out = Vec::new();
+    let mut searched = Map::new();
     for q in queries {
+        let since = cursor["searched"][q].as_i64().unwrap_or(0).max(window);
         let mut url = endpoint(&a.base, "search")?;
         url.query_pairs_mut()
             .append_pair("query", q)
@@ -119,8 +126,9 @@ pub async fn search(
                 .into_iter()
                 .filter_map(|h| found(h, a.max_text)),
         );
+        searched.insert(q.clone(), json!(now));
     }
-    Ok(out)
+    Ok((out, json!({ "searched": searched })))
 }
 
 #[cfg(test)]
@@ -193,7 +201,7 @@ mod tests {
 
         let body = run(&app, "hn_front", json!({}), json!([])).await;
         assert_eq!(
-            body["last"]["message"], "1 new, 0 seen before, 1 dropped",
+            body["last"]["message"], "1 new, 0 already seen, 1 filtered out",
             "{body}"
         );
 
@@ -204,10 +212,7 @@ mod tests {
             json!(["gpu"]),
         )
         .await;
-        assert_eq!(
-            body["last"]["message"], "2 new, 0 seen before, 0 dropped",
-            "{body}"
-        );
+        assert_eq!(body["last"]["message"], "2 new, 0 already seen", "{body}");
         let body = run(
             &app,
             "hn_search",
@@ -215,10 +220,7 @@ mod tests {
             json!([]),
         )
         .await;
-        assert_eq!(
-            body["last"]["message"], "1 new, 1 seen before, 0 dropped",
-            "{body}"
-        );
+        assert_eq!(body["last"]["message"], "1 new, 1 already seen", "{body}");
 
         let rows: Vec<(String, String, i64)> = app
             .state()

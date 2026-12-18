@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use anyhow::{Context, bail};
 use rusqlite::Connection;
-use serde_json::Value;
+use serde_json::{Map, Value, json};
 
 use crate::feed::{clip, plain};
 use crate::items::Found;
@@ -52,13 +52,16 @@ fn video(v: &Value, max_text: usize) -> Option<Found> {
     })
 }
 
-/// Searches recent videos for each of `queries`, one call each, until
-/// today's allowance runs out.
+/// Searches videos for each of `queries`, one call each, until today's
+/// allowance runs out: from the last `youtube.search_days` the first time,
+/// then only those published since that search last ran. Returns them with
+/// when each search ran, in `cursor`'s shape.
 pub async fn search(
     state: &AppState,
     queries: &[String],
     timeout: Duration,
-) -> anyhow::Result<Vec<Found>> {
+    cursor: &Value,
+) -> anyhow::Result<(Vec<Found>, Value)> {
     let (base, key, cap, per, days, max_text) = state
         .db
         .call(|c| {
@@ -78,17 +81,28 @@ pub async fn search(
     if base.is_empty() {
         bail!("set youtube.api_url to search YouTube");
     }
-    let after = (utc_now() - chrono::Duration::days(days.max(1)))
-        .format("%Y-%m-%dT%H:%M:%SZ")
-        .to_string();
+    let now = utc_now();
+    let window = (now - chrono::Duration::days(days.max(1))).timestamp();
     let terms = queries;
     let mut out = Vec::new();
     let mut searched = 0;
+    // A search that didn't run keeps when it last did.
+    let mut ran: Map<String, Value> = cursor["searched"].as_object().cloned().unwrap_or_default();
+    ran.retain(|q, _| terms.contains(q));
     for term in terms {
         if !state.db.call(move |c| Ok(take_call(c, cap)?)).await? {
             break;
         }
         searched += 1;
+        let since = ran
+            .get(term)
+            .and_then(Value::as_i64)
+            .unwrap_or(0)
+            .max(window);
+        let after = chrono::DateTime::from_timestamp(since, 0)
+            .unwrap_or(now)
+            .format("%Y-%m-%dT%H:%M:%SZ")
+            .to_string();
         let mut url = url::Url::parse(&format!("{}/search", base.trim_end_matches('/')))
             .context("youtube.api_url isn't a web address")?;
         url.query_pairs_mut()
@@ -127,6 +141,7 @@ pub async fn search(
                 .flatten()
                 .filter_map(|v| video(v, max_text)),
         );
+        ran.insert(term.clone(), json!(now.timestamp()));
     }
     if searched == 0 && !terms.is_empty() {
         bail!("today's {cap} YouTube searches (youtube.daily_calls) are used up");
@@ -138,7 +153,7 @@ pub async fn search(
             "YouTube allowance ran out partway"
         );
     }
-    Ok(out)
+    Ok((out, json!({ "searched": ran })))
 }
 
 #[cfg(test)]
@@ -203,10 +218,7 @@ mod tests {
         )
         .await;
         let (_, body) = app.request(Method::POST, &run, None).await;
-        assert_eq!(
-            body["last"]["message"], "2 new, 0 seen before, 0 dropped",
-            "{body}"
-        );
+        assert_eq!(body["last"]["message"], "2 new, 0 already seen", "{body}");
         let (_, body) = app.request(Method::POST, &run, None).await;
         assert_eq!(body["last"]["ok"], false);
         let message = body["last"]["message"].as_str().unwrap();

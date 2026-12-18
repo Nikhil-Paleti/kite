@@ -46,8 +46,14 @@ fn paper(v: &Value, max_text: usize) -> Option<Found> {
     })
 }
 
-/// Today's daily papers, as many as `hf.papers_per_day`.
-pub async fn daily(state: &AppState, timeout: Duration) -> anyhow::Result<Vec<Found>> {
+/// Today's daily papers, as many as `hf.papers_per_day`, unless the list
+/// hasn't changed since `cursor`: `None` then. Returns what to send next
+/// time with the papers.
+pub async fn daily(
+    state: &AppState,
+    timeout: Duration,
+    cursor: &Value,
+) -> anyhow::Result<Option<(Vec<Found>, Value)>> {
     let (base, limit, max_text) = state
         .db
         .call(|c| {
@@ -66,10 +72,17 @@ pub async fn daily(state: &AppState, timeout: Duration) -> anyhow::Result<Vec<Fo
         .context("hf.api_url isn't a web address")?;
     url.query_pairs_mut()
         .append_pair("limit", &limit.to_string());
-    let body = crate::sources::get_text(state, url.as_str(), timeout).await?;
+    let Some((body, next)) =
+        crate::sources::get_changed(state, url.as_str(), timeout, cursor).await?
+    else {
+        return Ok(None);
+    };
     let list: Vec<Value> =
         serde_json::from_str(&body).context("Hugging Face sent something kite can't read")?;
-    Ok(list.iter().filter_map(|v| paper(v, max_text)).collect())
+    Ok(Some((
+        list.iter().filter_map(|v| paper(v, max_text)).collect(),
+        next,
+    )))
 }
 
 #[cfg(test)]
@@ -135,10 +148,7 @@ mod tests {
         let (_, body) = app
             .request(Method::POST, &format!("/api/sources/{}/run", s["id"]), None)
             .await;
-        assert_eq!(
-            body["last"]["message"], "1 new, 1 seen before, 0 dropped",
-            "{body}"
-        );
+        assert_eq!(body["last"]["message"], "1 new, 1 already seen", "{body}");
         let (title, thumb): (String, String) = app
             .state()
             .db

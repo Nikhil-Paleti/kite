@@ -129,8 +129,9 @@ fn queries(s: &Source) -> Vec<String> {
     queries_of(&s.config["queries"]).unwrap_or_default()
 }
 
-/// Reads one source. Each kind gets the configured timeout for its calls.
-async fn fetch(state: &AppState, s: &Source, timeout: Duration) -> anyhow::Result<Vec<Found>> {
+/// Reads one source, asking only for what changed since `s.cursor` where
+/// the place allows it. Each kind gets the configured timeout for its calls.
+async fn fetch(state: &AppState, s: &Source, timeout: Duration) -> anyhow::Result<Fetched> {
     let max_text = state
         .db
         .call(|c| Ok(settings::int(c, "items.text_chars")?))
@@ -139,16 +140,84 @@ async fn fetch(state: &AppState, s: &Source, timeout: Duration) -> anyhow::Resul
     match s.kind.as_str() {
         "rss" => {
             let url = s.config["url"].as_str().unwrap_or_default();
-            crate::feed::parse(&get_text(state, url, timeout).await?, max_text)
+            match get_changed(state, url, timeout, &s.cursor).await? {
+                Some((body, cursor)) => {
+                    Ok(Fetched::new(crate::feed::parse(&body, max_text)?, cursor))
+                }
+                None => Ok(unchanged(s)),
+            }
         }
-        "hf_papers" => crate::hf::daily(state, timeout).await,
-        "hn_front" => crate::hn::front(state, timeout).await,
-        "hn_search" => crate::hn::search(state, &queries(s), timeout).await,
-        "youtube_search" => crate::youtube::search(state, &queries(s), timeout).await,
+        "hf_papers" => match crate::hf::daily(state, timeout, &s.cursor).await? {
+            Some((found, cursor)) => Ok(Fetched::new(found, cursor)),
+            None => Ok(unchanged(s)),
+        },
+        "hn_front" => Ok(Fetched::new(
+            crate::hn::front(state, timeout).await?,
+            s.cursor.clone(),
+        )),
+        "hn_search" => {
+            let (found, cursor) = crate::hn::search(state, &queries(s), timeout, &s.cursor).await?;
+            Ok(Fetched::new(found, cursor))
+        }
+        "youtube_search" => {
+            let (found, cursor) =
+                crate::youtube::search(state, &queries(s), timeout, &s.cursor).await?;
+            Ok(Fetched::new(found, cursor))
+        }
         #[cfg(test)]
-        "test" => test_fetch(&s.config),
+        "test" => Ok(Fetched::new(test_fetch(&s.config)?, s.cursor.clone())),
         other => bail!("kite can't read {other} sources"),
     }
+}
+
+fn unchanged(s: &Source) -> Fetched {
+    Fetched {
+        found: Vec::new(),
+        cursor: s.cursor.clone(),
+        unchanged: true,
+    }
+}
+
+/// GETs `url` unless it hasn't changed since the ETag or Last-Modified in
+/// `cursor`: `None` then. Returns the body and what to send next time.
+pub async fn get_changed(
+    state: &AppState,
+    url: &str,
+    timeout: Duration,
+    cursor: &Value,
+) -> anyhow::Result<Option<(String, Value)>> {
+    let mut req = state.http.get(url).timeout(timeout);
+    if let Some(etag) = cursor["etag"].as_str() {
+        req = req.header(reqwest::header::IF_NONE_MATCH, etag);
+    }
+    if let Some(at) = cursor["last_modified"].as_str() {
+        req = req.header(reqwest::header::IF_MODIFIED_SINCE, at);
+    }
+    let res = req
+        .send()
+        .await
+        .map_err(|e| anyhow::anyhow!("couldn't reach {url}: {}", short(&e)))?;
+    let status = res.status();
+    if status == reqwest::StatusCode::NOT_MODIFIED {
+        return Ok(None);
+    }
+    if !status.is_success() {
+        bail!("{url} answered {status}");
+    }
+    let header = |name: reqwest::header::HeaderName| {
+        res.headers()
+            .get(name)
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_owned)
+    };
+    let mut next = Map::new();
+    if let Some(etag) = header(reqwest::header::ETAG) {
+        next.insert("etag".into(), json!(etag));
+    }
+    if let Some(at) = header(reqwest::header::LAST_MODIFIED) {
+        next.insert("last_modified".into(), json!(at));
+    }
+    Ok(Some((res.text().await?, Value::Object(next))))
 }
 
 /// GETs `url` and returns its body, or says plainly why not.
@@ -209,10 +278,12 @@ pub struct Source {
     pub all_interests: bool,
     pub every_minutes: i64,
     pub enabled: bool,
+    /// What it remembers between pulls; see [`fetch`].
+    pub cursor: Value,
 }
 
 const COLUMNS: &str = "id, kind, name, config, all_interests, every_minutes, enabled, next_at,
-    fails, last_at, last_ok, last_message";
+    fails, last_at, last_ok, last_message, cursor";
 
 /// The interests a source picked, by rank. Empty when it feeds them all.
 fn picked(c: &Connection, id: i64) -> rusqlite::Result<Vec<String>> {
@@ -247,6 +318,7 @@ fn source_of(r: &rusqlite::Row<'_>) -> rusqlite::Result<Source> {
         all_interests: r.get(4)?,
         every_minutes: r.get(5)?,
         enabled: r.get(6)?,
+        cursor: serde_json::from_str(&r.get::<_, String>(12)?).unwrap_or(json!({})),
     })
 }
 
@@ -309,10 +381,29 @@ fn load(c: &Connection, id: i64) -> rusqlite::Result<Option<Source>> {
 
 /// What a read did, as the source's status line says it.
 fn summary(s: &items::Stored) -> String {
-    format!(
-        "{} new, {} seen before, {} dropped",
-        s.new, s.seen, s.dropped
-    )
+    let mut line = format!("{} new, {} already seen", s.new, s.seen);
+    if s.dropped > 0 {
+        line.push_str(&format!(", {} filtered out", s.dropped));
+    }
+    line
+}
+
+/// What one pull brought back, and what the source remembers for the next.
+pub struct Fetched {
+    pub found: Vec<Found>,
+    pub cursor: Value,
+    /// The place said nothing changed since the last pull.
+    pub unchanged: bool,
+}
+
+impl Fetched {
+    fn new(found: Vec<Found>, cursor: Value) -> Self {
+        Self {
+            found,
+            cursor,
+            unchanged: false,
+        }
+    }
 }
 
 /// Reads one source now and records how it went. A failure is recorded
@@ -327,7 +418,7 @@ pub async fn run(state: &AppState, source: Source) -> anyhow::Result<items::Stor
     let id = source.id;
     let every = source.every_minutes.max(1);
     let outcome = match result {
-        Ok(found) => {
+        Ok(fetched) => {
             state
                 .db
                 .call(move |c| {
@@ -340,11 +431,22 @@ pub async fn run(state: &AppState, source: Source) -> anyhow::Result<items::Stor
                         only_matching: source.config["only_matching"].as_bool().unwrap_or(false),
                     };
                     let now = now_ms();
-                    let stored = items::store(c, &from, found, &rules, now)?;
+                    let stored = items::store(c, &from, fetched.found, &rules, now)?;
+                    let message = if fetched.unchanged {
+                        "no change since the last pull".to_owned()
+                    } else {
+                        summary(&stored)
+                    };
                     c.execute(
                         "UPDATE sources SET fails = 0, last_at = ?2, last_ok = 1,
-                             last_message = ?3, next_at = ?4 WHERE id = ?1",
-                        params![id, now, summary(&stored), now + every * 60_000],
+                             last_message = ?3, next_at = ?4, cursor = ?5 WHERE id = ?1",
+                        params![
+                            id,
+                            now,
+                            message,
+                            now + every * 60_000,
+                            fetched.cursor.to_string()
+                        ],
                     )?;
                     Ok(stored)
                 })
@@ -597,7 +699,13 @@ async fn change(
             };
             let config = match body.config {
                 Some(v) => check_config(&s.kind, v).map_err(ApiError::BadRequest)?,
-                None => s.config,
+                None => s.config.clone(),
+            };
+            // Reading it differently starts over: no remembered ETag or times.
+            let cursor = if config == s.config {
+                s.cursor.to_string()
+            } else {
+                "{}".to_owned()
             };
             let name = match body.name.map(|n| n.trim().to_owned()) {
                 Some(n) if n.is_empty() => {
@@ -615,7 +723,7 @@ async fn change(
             // Turning a source back on, or changing how it's read, reads it soon.
             tx.execute(
                 "UPDATE sources SET name = ?2, config = ?3, all_interests = ?4,
-                     every_minutes = ?5, enabled = ?6, next_at = ?7
+                     every_minutes = ?5, enabled = ?6, next_at = ?7, cursor = ?8
                  WHERE id = ?1",
                 params![
                     id,
@@ -624,7 +732,8 @@ async fn change(
                     all,
                     every.unwrap_or(s.every_minutes),
                     enabled,
-                    0
+                    0,
+                    cursor
                 ],
             )?;
             tx.commit()?;
@@ -701,7 +810,7 @@ mod tests {
             .await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(body["last"]["ok"], true);
-        assert_eq!(body["last"]["message"], "1 new, 1 seen before, 0 dropped");
+        assert_eq!(body["last"]["message"], "1 new, 1 already seen");
         assert!(body["next_at"].as_i64().unwrap() > now_ms() + 59 * 60_000);
 
         let (status, body) = app
@@ -885,7 +994,7 @@ mod tests {
         let (_, body) = app
             .request(Method::POST, &format!("/api/sources/{id}/run"), None)
             .await;
-        assert_eq!(body["last"]["message"], "2 new, 0 seen before, 0 dropped");
+        assert_eq!(body["last"]["message"], "2 new, 0 already seen");
         let urls: Vec<String> = app
             .state()
             .db
@@ -927,6 +1036,49 @@ mod tests {
             )
             .await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
+    }
+
+    #[tokio::test]
+    async fn a_feed_that_has_not_changed_is_not_read_again() {
+        use axum::http::HeaderMap;
+        let feed = axum::Router::new().route(
+            "/feed.xml",
+            axum::routing::get(|headers: HeaderMap| async move {
+                if headers.get("if-none-match").is_some_and(|v| v == "\"v1\"") {
+                    return (StatusCode::NOT_MODIFIED, [("etag", "\"v1\"")], "").into_response();
+                }
+                ([("etag", "\"v1\"")], crate::feed::tests::RSS).into_response()
+            }),
+        );
+        use axum::response::IntoResponse;
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, feed).await.unwrap() });
+
+        let app = TestApp::new().await;
+        let (_, s) = app
+            .request(
+                Method::POST,
+                "/api/sources",
+                Some(json!({ "kind": "rss", "config": { "url": format!("{base}/feed.xml") } })),
+            )
+            .await;
+        let run = format!("/api/sources/{}/run", s["id"]);
+        let (_, body) = app.request(Method::POST, &run, None).await;
+        assert_eq!(body["last"]["message"], "2 new, 0 already seen");
+        let (_, body) = app.request(Method::POST, &run, None).await;
+        assert_eq!(body["last"]["ok"], true);
+        assert_eq!(body["last"]["message"], "no change since the last pull");
+
+        // A new address starts over.
+        app.request(
+            Method::PATCH,
+            &format!("/api/sources/{}", s["id"]),
+            Some(json!({ "config": { "url": format!("{base}/feed.xml?again") } })),
+        )
+        .await;
+        let (_, body) = app.request(Method::POST, &run, None).await;
+        assert_eq!(body["last"]["message"], "0 new, 2 already seen");
     }
 
     #[tokio::test]
