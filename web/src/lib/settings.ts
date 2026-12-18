@@ -30,7 +30,7 @@ const LABELS: Record<string, string> = {
   'youtube.search_days': 'Search looks back',
   'items.text_chars': 'Text kept per item',
   'items.keep_days': 'Keep unsaved items for',
-  'scoring.mode': 'Who makes ideas',
+  'ideas.by': 'Who makes ideas',
   'analysis.endpoint_url': 'API address',
   'analysis.endpoint_key': 'API key',
   'analysis.model': 'Model',
@@ -75,7 +75,7 @@ export function splitList(text: string): string[] {
 
 /** Readable names for the choices of a choice setting. */
 export const CHOICES: Record<string, Record<string, string>> = {
-  'scoring.mode': { off: 'Nobody (off)', mcp: 'An agent, over MCP', endpoint: 'kite, through the API' },
+  'ideas.by': { agent: 'An agent, over MCP', api: 'kite, through the API', off: 'Nobody (off)' },
 };
 
 /**

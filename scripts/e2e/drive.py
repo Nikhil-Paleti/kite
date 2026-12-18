@@ -164,7 +164,7 @@ check(f"Today folds {w.get('count')} new items that wait, the next run takes the
       s == 200 and w["count"] > 0 and w["why"] == "queued" and w["items"], w)
 
 # The other way: kite scores through any OpenAI-compatible endpoint.
-s, b = call("PATCH", f"{KITE}/api/settings", {"scoring.mode": "endpoint", "analysis.endpoint_url": f"{W}/llm/v1",
+s, b = call("PATCH", f"{KITE}/api/settings", {"ideas.by": "api", "analysis.endpoint_url": f"{W}/llm/v1",
                                               "analysis.endpoint_key": "llm-key", "analysis.model": "any-model"}, ME)
 check("switched scoring to an API", s == 200, b)
 s, b = call("POST", f"{KITE}/api/analysis/run", None, ME)
@@ -197,6 +197,9 @@ check("made ideas through the API", s == 200 and b["last_run"]["ok"], b)
 s, ideas = call("GET", f"{KITE}/api/ideas?state=open", headers=ME)
 check(f"{len(ideas['ideas'])} open ideas", s == 200 and ideas["ideas"], ideas)
 idea = ideas["ideas"][0]
+err, out = mcp("tok-agent", "save_ideas", {"ideas": [{"interest": idea["interest"]["id"], "title": "Twice",
+                                                       "body": "", "items": []}]})
+check("an agent's save_ideas is refused while kite makes ideas", err and "ideas.by" in str(out), out)
 s, gone = call("POST", f"{KITE}/api/ideas/{idea['id']}/send", None, ME)
 check("ideas stay in kite: there is no send", s in (404, 405), gone)
 s, b = call("POST", f"{KITE}/api/ideas/{idea['id']}/dismiss", None, ME)

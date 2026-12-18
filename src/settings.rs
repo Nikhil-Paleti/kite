@@ -50,6 +50,12 @@ pub struct Setting {
 /// that works or does nothing (empty, off), never a guess about you.
 pub const ALL: &[Setting] = &[
     Setting {
+        key: "ideas.by",
+        kind: Kind::Choice(&["agent", "api", "off"]),
+        default: r#""agent""#,
+        about: "Who makes ideas. agent: an agent you run does it over kite's MCP server (week_items, then save_ideas). api: kite does it every ideas.every_days through the API set under analysis. off: nobody.",
+    },
+    Setting {
         key: "ideas.week_days",
         kind: Kind::Int { min: 1, max: 90 },
         default: "7",
@@ -59,25 +65,25 @@ pub const ALL: &[Setting] = &[
         key: "ideas.every_days",
         kind: Kind::Int { min: 1, max: 90 },
         default: "7",
-        about: "For endpoint scoring: how often kite asks the model for ideas, in days.",
+        about: "When ideas.by is api: how often kite asks the model for ideas, in days.",
     },
     Setting {
         key: "ideas.per_interest",
         kind: Kind::Int { min: 0, max: 20 },
         default: "3",
-        about: "For endpoint scoring: the most ideas kite asks for per interest each time. 0 asks for none.",
+        about: "When ideas.by is api: the most ideas kite asks for per interest each time. 0 asks for none.",
     },
     Setting {
         key: "ideas.items_considered",
         kind: Kind::Int { min: 1, max: 200 },
         default: "30",
-        about: "How many of an interest's best-scored items of the week the ideas run reads.",
+        about: "How many of an interest's best-scored items of the week go into making its ideas.",
     },
     Setting {
         key: "feed.min_score",
         kind: Kind::Int { min: 0, max: 10 },
         default: "5",
-        about: "The lowest score (0 to 10) an item needs to show in Today. Unscored items show there only when scoring is off.",
+        about: "The lowest score (0 to 10) an analyzed item needs to show in Today. Items not analyzed yet are listed below them.",
     },
     Setting {
         key: "feed.today_hours",
@@ -197,19 +203,13 @@ pub const ALL: &[Setting] = &[
             max: 100000,
         },
         default: "2000",
-        about: "How much of an item's text kite keeps, in characters, for reading and scoring.",
+        about: "How much of an item's text kite keeps, in characters, for reading and analysis.",
     },
     Setting {
         key: "items.keep_days",
         kind: Kind::Int { min: 0, max: 36500 },
         default: "90",
         about: "How many days kite keeps items you haven't saved. 0 keeps them forever.",
-    },
-    Setting {
-        key: "scoring.mode",
-        kind: Kind::Choice(&["off", "mcp", "endpoint"]),
-        default: r#""mcp""#,
-        about: "Who makes ideas. mcp: an agent you schedule does it over kite's MCP server. endpoint: kite does it through the API set under analysis. off: nobody.",
     },
     Setting {
         key: "analysis.endpoint_url",

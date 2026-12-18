@@ -3,7 +3,7 @@ import { changed, isAdvanced, isList, label, patchOf, splitList, unit } from './
 import type { Setting } from './types';
 
 const S: Setting[] = [
-  { key: 'scoring.mode', about: '', kind: 'choice', value: 'mcp', default: 'mcp', options: ['off', 'mcp', 'endpoint'] },
+  { key: 'ideas.by', about: '', kind: 'choice', value: 'agent', default: 'agent', options: ['agent', 'api', 'off'] },
   { key: 'analysis.endpoint_key', about: '', kind: 'secret', set: false },
   { key: 'feed.min_score', about: '', kind: 'int', value: 5, default: 5, min: 0, max: 10 },
   { key: 'analysis.endpoint_url', about: '', kind: 'url', value: '', default: '' },
@@ -27,13 +27,13 @@ describe('settings', () => {
   it('sends only what changed, typed as kite wants it', () => {
     expect(
       patchOf(S, {
-        'scoring.mode': 'endpoint',
+        'ideas.by': 'api',
         'analysis.endpoint_key': '',
         'feed.min_score': ' 7 ',
         'analysis.endpoint_url': '',
         'zz.new': true,
       }),
-    ).toEqual({ body: { 'scoring.mode': 'endpoint', 'feed.min_score': 7, 'zz.new': true } });
+    ).toEqual({ body: { 'ideas.by': 'api', 'feed.min_score': 7, 'zz.new': true } });
     expect(patchOf(S, { 'analysis.endpoint_key': 'k-1', 'analysis.endpoint_url': null })).toEqual({
       body: { 'analysis.endpoint_key': 'k-1', 'analysis.endpoint_url': null },
     });

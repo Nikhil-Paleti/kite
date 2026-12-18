@@ -42,7 +42,7 @@ export const GENERAL: SettingsPage[] = [
     about: 'How items get a score, a reason and a summary for each interest: by kite through an API, by agents over MCP, or both.',
     sections: [
       { title: 'Through an API', keys: only('analysis.endpoint_url', 'analysis.endpoint_key', 'analysis.model', 'analysis.every_minutes', 'analysis.daily_items') },
-      { title: 'Every analyzer', keys: only('analysis.batch_size', 'analysis.lease_minutes', 'analysis.feedback_examples', 'scoring.mode') },
+      { title: 'Every analyzer', keys: only('analysis.batch_size', 'analysis.lease_minutes', 'analysis.feedback_examples') },
     ],
   },
   {

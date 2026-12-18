@@ -118,10 +118,12 @@ analyzed yet, with how many and why they wait: nothing analyzes, today's
 `analysis.daily_items` is used up, or the next run takes them. With nothing
 set up to analyze, that list opens and is the feed.
 
-`scoring.mode` still says who makes the week's ideas (`mcp` or `endpoint`).
-With `endpoint`, kite
-asks for up to `ideas.per_interest` ideas per interest every
-`ideas.every_days`; `POST /api/ideas/run` does it now.
+`ideas.by` says who makes the week's ideas: `agent` (the default, an agent
+over MCP with `week_items` and `save_ideas`), `api` (kite, through the
+analysis API) or `off`. With `api`, kite asks for up to
+`ideas.per_interest` ideas per interest every `ideas.every_days`, and
+`POST /api/ideas/run` does it now; `save_ideas` over MCP is refused unless
+`ideas.by` is `agent`, so ideas are never made twice.
 
 ## App API
 

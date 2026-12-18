@@ -31,6 +31,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/014_analysis_batches.sql"),
     include_str!("../migrations/015_analysis_settings.sql"),
     include_str!("../migrations/016_no_watch_terms.sql"),
+    include_str!("../migrations/017_ideas_by.sql"),
 ];
 
 /// Handle to the database, cheap to clone.
@@ -214,6 +215,28 @@ mod tests {
                 ("scoring.mode", r#""mcp""#)
             ]
         );
+    }
+
+    #[test]
+    fn the_scoring_mode_becomes_who_makes_ideas() {
+        for (old, new) in [("endpoint", "api"), ("mcp", "agent"), ("off", "off")] {
+            let mut c = Connection::open_in_memory().unwrap();
+            run_migrations(&mut c, &MIGRATIONS[..16]).unwrap();
+            c.execute(
+                "INSERT INTO settings VALUES ('scoring.mode', ?1, 1)",
+                [format!("\"{old}\"")],
+            )
+            .unwrap();
+            run_migrations(&mut c, &MIGRATIONS[..17]).unwrap();
+            let rows: Vec<(String, String)> = c
+                .prepare("SELECT key, value FROM settings")
+                .unwrap()
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+                .unwrap()
+                .collect::<Result<_, _>>()
+                .unwrap();
+            assert_eq!(rows, [("ideas.by".to_owned(), format!("\"{new}\""))]);
+        }
     }
 
     #[test]

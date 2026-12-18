@@ -66,7 +66,7 @@
       await load();
       void counts.load();
     } catch (e) {
-      // 400: kite doesn't make ideas itself in this scoring mode.
+      // 400: kite doesn't make ideas itself unless ideas.by is api.
       toast(e instanceof HttpError && e.status === 400 ? e.message : `Couldn't make ideas: ${problem(e)}`, {
         tone: 'problem',
       });
@@ -96,7 +96,7 @@
     <EmptyState
       title={which === 'open' ? 'No open ideas' : 'Nothing set aside'}
       description={which === 'open'
-        ? 'Ideas show up here each week, made by your scheduled agent or by kite through your API.'
+        ? 'Ideas show up here each week, made by an agent you run or by kite through your API. Settings, Ideas says which.'
         : undefined}
     >
       {#snippet icon()}<Icon name="lightbulb" size="lg" />{/snippet}

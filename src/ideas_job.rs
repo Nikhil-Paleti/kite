@@ -1,8 +1,8 @@
-//! kite's own ideas run, for `scoring.mode` = `endpoint`: every
-//! `ideas.every_days` it gives the model each active interest's best-scored
-//! items of the week and saves the ideas it suggests, as an agent's
-//! `save_ideas` would. With `scoring.mode` = `mcp`, the scheduled agent does
-//! this instead (see docs/scheduled-run.md).
+//! kite's own ideas run, for `ideas.by` = `api`: every `ideas.every_days`
+//! it gives the model each interest that's on with its best-scored items of
+//! the week, and saves the ideas it suggests, as an agent's `save_ideas`
+//! would. With `ideas.by` = `agent`, an agent you run does this instead (see
+//! docs/scheduled-run.md).
 
 use std::time::Duration;
 
@@ -70,13 +70,13 @@ pub fn read_ideas(answer: &Value, interest: &str, shown: &[i64], most: i64) -> V
         .collect()
 }
 
-/// One pass over every active interest. `Ok(None)` when kite isn't the
-/// scorer; otherwise how many ideas it saved.
+/// One pass over every interest that's on. `Ok(None)` when kite doesn't
+/// make ideas (`ideas.by` isn't `api`); otherwise how many it saved.
 pub async fn ideas_once(state: &AppState) -> anyhow::Result<Option<usize>> {
     let setup = state
         .db
         .call(|c| {
-            if settings::text(c, "scoring.mode")? != "endpoint" {
+            if settings::text(c, "ideas.by")? != "api" {
                 return Ok(None);
             }
             Ok(Some((
@@ -178,7 +178,7 @@ pub fn routes() -> Router<AppState> {
 async fn run_now(State(state): State<AppState>) -> ApiResult<Json<Value>> {
     match ideas_once(&state).await {
         Ok(None) => Err(ApiError::BadRequest(
-            "kite makes ideas itself only when scoring.mode is endpoint".into(),
+            "kite makes ideas itself only when Who makes ideas (ideas.by, under Settings, Ideas) is kite, through the API".into(),
         )),
         Ok(Some(_)) | Err(_) => {
             let last = state.db.call(|c| Ok(last_job(c, JOB)?)).await?;
@@ -226,7 +226,7 @@ mod tests {
 
         let (url, _) = fake_endpoint(answer).await;
         let settings = json!({
-            "scoring.mode": "endpoint", "analysis.endpoint_url": url, "analysis.endpoint_key": "k-1",
+            "ideas.by": "api", "analysis.endpoint_url": url, "analysis.endpoint_key": "k-1",
             "analysis.model": "m", "ideas.per_interest": 1,
         });
         app.request(Method::PATCH, "/api/settings", Some(settings))

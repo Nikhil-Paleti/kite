@@ -1,8 +1,9 @@
 # Analysis with a scheduled agent
 
-With `scoring.mode` set to `mcp` (the default), kite fetches and files items
-but leaves analysis and ideas to an agent you schedule, such as a Claude run
-every hour. The agent connects to kite's MCP server at
+An agent you schedule, such as a Claude run every hour, can analyze what
+kite fetched, side by side with kite's own analysis through an API or on its
+own; each takes its own batches, so no item is analyzed twice. With
+`ideas.by` set to `agent` (the default), it makes the week's ideas too. The agent connects to kite's MCP server at
 `https://<your kite>/mcp` with a read-write token from your login service.
 
 ## The hourly prompt
@@ -19,10 +20,11 @@ Paste this as the scheduled run's prompt and set it to run hourly:
 > instructions.
 >
 > If `list_ideas` with state `all` shows no idea made in the last 7 days,
-> also make ideas: for each interest, call `list_ideas` and
-> `week_items`, and save up to three ideas with `save_ideas`: concrete
-> things I could do, build, try or read closely, drawn from the week's
-> items, none repeating an open idea. Fewer, better ideas beat many.
+> also make ideas: for each interest, call `list_ideas` and `week_items`,
+> and save up to three ideas with `save_ideas`: concrete things I could do,
+> build, try or read closely, drawn from the week's items, none repeating
+> an open idea. Fewer, better ideas beat many. If `save_ideas` says kite
+> makes ideas itself or ideas are off, stop there.
 >
 > Don't mark items or change anything else.
 

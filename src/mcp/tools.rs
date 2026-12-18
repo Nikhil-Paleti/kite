@@ -142,7 +142,7 @@ pub const TOOLS: &[Tool] = &[
         do, build, read or try, drawn from a week of items under one interest. Each idea: \
         interest (id), title (a short line, like a task title), body (a few sentences on \
         what and why, in terms of why the owner cares) and items (the ids it draws on). \
-        Ideas stay in kite.",
+        Ideas stay in kite. Refused unless the owner's ideas.by setting is agent.",
         schema: save_ideas_schema,
         writes: true,
     },
@@ -653,11 +653,27 @@ async fn save_ideas(state: &AppState, caller: &Caller, args: Value) -> ToolResul
     }
     let by = scorer(caller);
     let now = crate::now_ms();
-    let ids = state
+    let saved = state
         .db
-        .call(move |c| crate::ideas::save(c, &ideas, &by, now))
+        .call(move |c| {
+            let who = crate::settings::text(c, "ideas.by")?;
+            if who != "agent" {
+                return Ok(Err(who));
+            }
+            Ok(Ok(crate::ideas::save(c, &ideas, &by, now)?))
+        })
         .await?;
-    Ok(json!({ "saved": ids }))
+    match saved {
+        Ok(ids) => Ok(json!({ "saved": ids })),
+        Err(who) if who == "api" => Err(ToolError(
+            "kite makes ideas itself through its API (the ideas.by setting is api), so don't \
+             save ideas"
+                .into(),
+        )),
+        Err(_) => Err(ToolError(
+            "the owner turned ideas off (the ideas.by setting is off), so don't save ideas".into(),
+        )),
+    }
 }
 
 async fn list_ideas(state: &AppState, args: Value) -> ToolResult {
@@ -874,6 +890,16 @@ mod tests {
         let (_, got) = tool(&app, "list_ideas", json!({})).await;
         assert_eq!(got["ideas"][0]["title"], "Move kite to the new edition");
         assert_eq!(got["ideas"][0]["made_by"], "dev");
+        app.request(
+            axum::http::Method::PATCH,
+            "/api/settings",
+            Some(json!({ "ideas.by": "api" })),
+        )
+        .await;
+        let idea = json!({ "ideas": [{ "interest": "rust", "title": "Another", "body": "", "items": [] }] });
+        let (err, got) = tool(&app, "save_ideas", idea).await;
+        assert!(err);
+        assert!(got.to_string().contains("ideas.by setting is api"), "{got}");
     }
 
     #[tokio::test]
