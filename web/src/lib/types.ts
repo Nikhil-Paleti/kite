@@ -75,8 +75,10 @@ export interface Source {
   kind: string;
   name: string;
   config: Record<string, unknown>;
-  /** Tied to one interest, or null for all of them. */
-  interest_id: string | null;
+  /** Feeds every interest that's on, or only `interests`. */
+  all_interests: boolean;
+  /** The interests it picked, when it doesn't feed them all. */
+  interests: string[];
   every_minutes: number;
   enabled: boolean;
   next_at: number;

@@ -97,12 +97,15 @@ check("the sidebar shows only interests that are on", sorted(i["name"] for i in 
 
 # Sources.
 for body in ({"kind": "rss", "name": "Example blog", "config": {"url": f"{W}/feed.xml"}},
-             {"kind": "hn_front"}, {"kind": "hn_search"}, {"kind": "hf_papers"},
-             {"kind": "youtube_search", "interest_id": ids["Rust"]}):
+             {"kind": "hn_front"}, {"kind": "hn_search", "config": {"queries": "speculative decoding\ntokio"}},
+             {"kind": "hf_papers"},
+             {"kind": "youtube_search", "interests": [ids["Rust"]], "config": {"queries": ["tokio", "axum"]}}):
     s, src = call("POST", f"{KITE}/api/sources", body, ME)
     check(f"added source {body['kind']}", s in (200, 201), src)
     s, after = call("POST", f"{KITE}/api/sources/{src['id']}/run", None, ME)
     check(f"read {body['kind']}: {after.get('last', {}).get('message')}", s == 200 and after["last"]["ok"], after)
+    if body["kind"] == "youtube_search":
+        check("the YouTube search feeds only Rust", after["all_interests"] is False and after["interests"] == [ids["Rust"]], after)
 
 s, feed = call("GET", f"{KITE}/api/feed?view=all&limit=100", headers=ME)
 items = feed["items"]

@@ -551,7 +551,7 @@ mod tests {
             let from = From {
                 source_id: None,
                 kind: "rss",
-                interest: None,
+                interests: &[],
                 only_matching: false,
             };
             store(

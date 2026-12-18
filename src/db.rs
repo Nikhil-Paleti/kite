@@ -26,6 +26,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/009_interest_toggles.sql"),
     include_str!("../migrations/010_kite_keeps_its_own_interests.sql"),
     include_str!("../migrations/011_interest_rank.sql"),
+    include_str!("../migrations/012_sources_feed_interests.sql"),
 ];
 
 /// Handle to the database, cheap to clone.
@@ -250,6 +251,47 @@ mod tests {
             .collect::<Result<_, _>>()
             .unwrap();
         assert_eq!(names, ["Rust", "Zig", "Apple", "Bread", "Old"]);
+    }
+
+    #[test]
+    fn sources_feed_interests_and_searches_take_their_terms() {
+        let mut c = Connection::open_in_memory().unwrap();
+        run_migrations(&mut c, &MIGRATIONS[..11]).unwrap();
+        c.execute_batch(
+            r#"INSERT INTO interests (id, name, enabled) VALUES
+                   ('gpu', 'GPU kernels', 1), ('rust', 'Rust', 1), ('chess', 'Chess', 0);
+               INSERT INTO watch_terms (interest_id, term, position) VALUES
+                   ('gpu', 'CUDA', 0), ('gpu', 'triton', 1);
+               INSERT INTO sources (id, kind, name, config, interest_id, every_minutes, created_at) VALUES
+                   (1, 'rss', 'Blog', '{"url":"https://b/feed"}', NULL, 60, 1),
+                   (2, 'hn_search', 'HN', '{}', NULL, 60, 1),
+                   (3, 'youtube_search', 'YT', '{}', 'gpu', 60, 1);"#,
+        )
+        .unwrap();
+        migrate(&mut c).unwrap();
+        let rows: Vec<(i64, bool, String)> = c
+            .prepare("SELECT id, all_interests, config FROM sources ORDER BY id")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(
+            rows,
+            [
+                (1, true, r#"{"url":"https://b/feed"}"#.into()),
+                (2, true, r#"{"queries":["CUDA","triton","Rust"]}"#.into()),
+                (3, false, r#"{"queries":["CUDA","triton"]}"#.into()),
+            ]
+        );
+        let fed: Vec<(i64, String)> = c
+            .prepare("SELECT source_id, interest_id FROM source_interests")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(fed, [(3, "gpu".into())]);
     }
 
     #[tokio::test]

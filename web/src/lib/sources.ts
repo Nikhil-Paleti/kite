@@ -42,14 +42,14 @@ export function formOf(s: Source, kind: SourceKind | undefined): SourceForm {
   const config: Record<string, string> = {};
   for (const key of Object.keys(kind?.config ?? {})) {
     const v = s.config[key];
-    config[key] = typeof v === 'string' ? v : '';
+    config[key] = typeof v === 'string' ? v : Array.isArray(v) ? v.join('\n') : '';
   }
   return {
     kind: s.kind,
     name: s.name,
     config,
     onlyMatching: s.config.only_matching === true,
-    interest: s.interest_id ?? '',
+    interest: s.all_interests ? '' : (s.interests[0] ?? ''),
     every: String(s.every_minutes),
   };
 }
@@ -61,7 +61,11 @@ export function bodyOf(f: SourceForm, adding: boolean): { body: Record<string, u
   const config: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(f.config)) if (v.trim()) config[k] = v.trim();
   config.only_matching = f.onlyMatching;
-  const body: Record<string, unknown> = { config, interest_id: f.interest || null };
+  const body: Record<string, unknown> = {
+    config,
+    all_interests: !f.interest,
+    interests: f.interest ? [f.interest] : [],
+  };
   if (f.name.trim()) body.name = f.name.trim();
   if (every) body.every_minutes = Number(every);
   if (adding) body.kind = f.kind;

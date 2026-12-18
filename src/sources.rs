@@ -1,7 +1,8 @@
 //! Sources: the places kite reads on a schedule, and the scheduler that
 //! reads them. Each source has its own interval (a new one takes
 //! `sources.default_minutes`) and backs off after failures, doubling the
-//! wait each time up to `sources.max_backoff_minutes`.
+//! wait each time up to `sources.max_backoff_minutes`. Each feeds a set of
+//! interests: every interest that's on (the default), or the ones you pick.
 //!
 //! `GET /api/sources` lists them with how the last read went and the kinds
 //! kite can read. `POST /api/sources` adds one, `PATCH /api/sources/{id}`
@@ -49,8 +50,8 @@ pub const KINDS: &[Kind] = &[
     },
     Kind {
         kind: "hn_search",
-        about: "Hacker News stories that mention each active interest's watch terms. Tied to an interest, it searches only for that one.",
-        config: &[],
+        about: "Hacker News stories from the last hn.search_days that match your searches.",
+        config: &[("queries", "What to search for, one search per line.")],
     },
     #[cfg(test)]
     Kind {
@@ -60,8 +61,8 @@ pub const KINDS: &[Kind] = &[
     },
     Kind {
         kind: "youtube_search",
-        about: "YouTube videos that mention each active interest's watch terms, one search per term, up to youtube.daily_calls a day. Needs youtube.api_key.",
-        config: &[],
+        about: "Recent YouTube videos that match your searches, one call per search, up to youtube.daily_calls a day. Needs youtube.api_key.",
+        config: &[("queries", "What to search for, one search per line.")],
     },
 ];
 
@@ -92,8 +93,40 @@ fn check_config(kind: &str, config: Value) -> Result<Value, String> {
         let url = url.to_owned();
         map.insert("url".into(), json!(url));
     }
+    if kind == "hn_search" || kind == "youtube_search" {
+        let queries = queries_of(map.get("queries").unwrap_or(&Value::Null))?;
+        map.insert("queries".into(), json!(queries));
+    }
     map.retain(|_, v| !v.is_null());
     Ok(Value::Object(map))
+}
+
+/// A search source's searches: a list of words, or text with one search per
+/// line. Blank ones are dropped and repeats kept once.
+fn queries_of(v: &Value) -> Result<Vec<String>, String> {
+    let raw: Vec<String> = match v {
+        Value::Null => Vec::new(),
+        Value::String(s) => s.lines().map(str::to_owned).collect(),
+        Value::Array(a) => a
+            .iter()
+            .map(|q| q.as_str().map(str::to_owned))
+            .collect::<Option<_>>()
+            .ok_or("config.queries takes a list of words to search for")?,
+        _ => return Err("config.queries takes a list of words to search for".into()),
+    };
+    let mut out: Vec<String> = Vec::new();
+    for q in raw {
+        let q = q.trim().to_owned();
+        if !q.is_empty() && !out.contains(&q) {
+            out.push(q);
+        }
+    }
+    Ok(out)
+}
+
+/// A source's searches, as stored.
+fn queries(s: &Source) -> Vec<String> {
+    queries_of(&s.config["queries"]).unwrap_or_default()
 }
 
 /// Reads one source. Each kind gets the configured timeout for its calls.
@@ -110,8 +143,8 @@ async fn fetch(state: &AppState, s: &Source, timeout: Duration) -> anyhow::Resul
         }
         "hf_papers" => crate::hf::daily(state, timeout).await,
         "hn_front" => crate::hn::front(state, timeout).await,
-        "hn_search" => crate::hn::search(state, s.interest_id.as_deref(), timeout).await,
-        "youtube_search" => crate::youtube::search(state, s.interest_id.as_deref(), timeout).await,
+        "hn_search" => crate::hn::search(state, &queries(s), timeout).await,
+        "youtube_search" => crate::youtube::search(state, &queries(s), timeout).await,
         #[cfg(test)]
         "test" => test_fetch(&s.config),
         other => bail!("kite can't read {other} sources"),
@@ -172,13 +205,38 @@ pub struct Source {
     pub kind: String,
     pub name: String,
     pub config: Value,
-    pub interest_id: Option<String>,
+    /// Feeds every interest that's on, rather than only `interests`.
+    pub all_interests: bool,
     pub every_minutes: i64,
     pub enabled: bool,
 }
 
-const COLUMNS: &str = "id, kind, name, config, interest_id, every_minutes, enabled, next_at,
+const COLUMNS: &str = "id, kind, name, config, all_interests, every_minutes, enabled, next_at,
     fails, last_at, last_ok, last_message";
+
+/// The interests a source picked, by rank. Empty when it feeds them all.
+fn picked(c: &Connection, id: i64) -> rusqlite::Result<Vec<String>> {
+    c.prepare_cached(
+        "SELECT n.id FROM source_interests s JOIN interests n ON n.id = s.interest_id
+         WHERE s.source_id = ?1 AND n.gone = 0 ORDER BY n.rank, n.name",
+    )?
+    .query_map([id], |r| r.get(0))?
+    .collect()
+}
+
+/// The interests that are on that a source feeds now: what it files items
+/// under.
+pub fn feeds(c: &Connection, s: &Source) -> rusqlite::Result<Vec<String>> {
+    let sql = if s.all_interests {
+        "SELECT id FROM interests WHERE gone = 0 AND enabled = 1 AND ?1 = ?1 ORDER BY rank, name"
+    } else {
+        "SELECT n.id FROM source_interests s JOIN interests n ON n.id = s.interest_id
+         WHERE s.source_id = ?1 AND n.gone = 0 AND n.enabled = 1 ORDER BY n.rank, n.name"
+    };
+    c.prepare_cached(sql)?
+        .query_map([s.id], |r| r.get(0))?
+        .collect()
+}
 
 fn source_of(r: &rusqlite::Row<'_>) -> rusqlite::Result<Source> {
     Ok(Source {
@@ -186,7 +244,7 @@ fn source_of(r: &rusqlite::Row<'_>) -> rusqlite::Result<Source> {
         kind: r.get(1)?,
         name: r.get(2)?,
         config: serde_json::from_str(&r.get::<_, String>(3)?).unwrap_or(json!({})),
-        interest_id: r.get(4)?,
+        all_interests: r.get(4)?,
         every_minutes: r.get(5)?,
         enabled: r.get(6)?,
     })
@@ -199,7 +257,8 @@ fn row_json(r: &rusqlite::Row<'_>) -> rusqlite::Result<Value> {
         "kind": s.kind,
         "name": s.name,
         "config": s.config,
-        "interest_id": s.interest_id,
+        "all_interests": s.all_interests,
+        "interests": [],
         "every_minutes": s.every_minutes,
         "enabled": s.enabled,
         "next_at": r.get::<_, i64>(7)?,
@@ -212,10 +271,20 @@ fn row_json(r: &rusqlite::Row<'_>) -> rusqlite::Result<Value> {
     }))
 }
 
+/// Adds the interests a source picked to its row.
+fn with_picked(c: &Connection, mut row: Value) -> rusqlite::Result<Value> {
+    if let Some(id) = row["id"].as_i64() {
+        row["interests"] = json!(picked(c, id)?);
+    }
+    Ok(row)
+}
+
 pub fn list(c: &Connection) -> rusqlite::Result<Vec<Value>> {
-    c.prepare(&format!("SELECT {COLUMNS} FROM sources ORDER BY name, id"))?
+    let rows: Vec<Value> = c
+        .prepare(&format!("SELECT {COLUMNS} FROM sources ORDER BY name, id"))?
         .query_map([], row_json)?
-        .collect()
+        .collect::<Result<_, _>>()?;
+    rows.into_iter().map(|r| with_picked(c, r)).collect()
 }
 
 fn one(c: &Connection, id: i64) -> rusqlite::Result<Option<Value>> {
@@ -224,7 +293,9 @@ fn one(c: &Connection, id: i64) -> rusqlite::Result<Option<Value>> {
         [id],
         row_json,
     )
-    .optional()
+    .optional()?
+    .map(|r| with_picked(c, r))
+    .transpose()
 }
 
 fn load(c: &Connection, id: i64) -> rusqlite::Result<Option<Source>> {
@@ -261,10 +332,11 @@ pub async fn run(state: &AppState, source: Source) -> anyhow::Result<items::Stor
                 .db
                 .call(move |c| {
                     let rules = Rules::load(c)?;
+                    let interests = feeds(c, &source)?;
                     let from = items::From {
                         source_id: Some(source.id),
                         kind: &source.kind,
-                        interest: source.interest_id.as_deref(),
+                        interests: &interests,
                         only_matching: source.config["only_matching"].as_bool().unwrap_or(false),
                     };
                     let now = now_ms();
@@ -409,7 +481,11 @@ struct NewSource {
     name: Option<String>,
     #[serde(default)]
     config: Option<Value>,
-    interest_id: Option<String>,
+    /// Feed every interest that's on. Leave it out to feed them all unless
+    /// `interests` picks some.
+    all_interests: Option<bool>,
+    /// The interests it feeds when it doesn't feed them all.
+    interests: Option<Vec<String>>,
     every_minutes: Option<i64>,
 }
 
@@ -424,6 +500,24 @@ fn check_interest(c: &Connection, id: &str) -> anyhow::Result<()> {
         .is_some();
     if !known {
         return Err(ApiError::BadRequest(format!("kite has no interest {id:?}")).into());
+    }
+    Ok(())
+}
+
+/// Sets the interests a source picked, checking each.
+fn pick(c: &Connection, source: i64, interests: &[String]) -> anyhow::Result<()> {
+    for i in interests {
+        check_interest(c, i)?;
+    }
+    c.execute(
+        "DELETE FROM source_interests WHERE source_id = ?1",
+        [source],
+    )?;
+    for i in interests {
+        c.execute(
+            "INSERT OR IGNORE INTO source_interests (source_id, interest_id) VALUES (?1, ?2)",
+            params![source, i],
+        )?;
     }
     Ok(())
 }
@@ -457,26 +551,22 @@ async fn add(State(state): State<AppState>, Json(body): Json<NewSource>) -> ApiR
     let added = state
         .db
         .call(move |c| {
-            if let Some(i) = &body.interest_id {
-                check_interest(c, i)?;
-            }
             let every = match every {
                 Some(n) => n,
                 None => settings::int(c, "sources.default_minutes")?,
             };
-            c.execute(
-                "INSERT INTO sources (kind, name, config, interest_id, every_minutes, created_at)
+            let picked = body.interests.unwrap_or_default();
+            let all = body.all_interests.unwrap_or(picked.is_empty());
+            let tx = c.transaction()?;
+            tx.execute(
+                "INSERT INTO sources (kind, name, config, all_interests, every_minutes, created_at)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-                params![
-                    k.kind,
-                    name,
-                    config.to_string(),
-                    body.interest_id,
-                    every,
-                    now_ms()
-                ],
+                params![k.kind, name, config.to_string(), all, every, now_ms()],
             )?;
-            Ok(one(c, c.last_insert_rowid())?)
+            let id = tx.last_insert_rowid();
+            pick(&tx, id, &picked)?;
+            tx.commit()?;
+            Ok(one(c, id)?)
         })
         .await?;
     state.wake.notify_one();
@@ -487,17 +577,10 @@ async fn add(State(state): State<AppState>, Json(body): Json<NewSource>) -> ApiR
 struct SourceChange {
     name: Option<String>,
     config: Option<Value>,
-    /// `null` unties it from its interest; leave it out to keep it.
-    #[serde(default, deserialize_with = "some")]
-    interest_id: Option<Option<String>>,
+    all_interests: Option<bool>,
+    interests: Option<Vec<String>>,
     every_minutes: Option<i64>,
     enabled: Option<bool>,
-}
-
-fn some<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
-    d: D,
-) -> Result<Option<T>, D::Error> {
-    T::deserialize(d).map(Some)
 }
 
 async fn change(
@@ -523,30 +606,28 @@ async fn change(
                 Some(n) => n,
                 None => s.name,
             };
-            let interest = match body.interest_id {
-                Some(Some(i)) => {
-                    check_interest(c, &i)?;
-                    Some(i)
-                }
-                Some(None) => None,
-                None => s.interest_id,
-            };
+            let all = body.all_interests.unwrap_or(s.all_interests);
             let enabled = body.enabled.unwrap_or(s.enabled);
+            let tx = c.transaction()?;
+            if let Some(picked) = &body.interests {
+                pick(&tx, id, picked)?;
+            }
             // Turning a source back on, or changing how it's read, reads it soon.
-            c.execute(
-                "UPDATE sources SET name = ?2, config = ?3, interest_id = ?4,
+            tx.execute(
+                "UPDATE sources SET name = ?2, config = ?3, all_interests = ?4,
                      every_minutes = ?5, enabled = ?6, next_at = ?7
                  WHERE id = ?1",
                 params![
                     id,
                     name,
                     config.to_string(),
-                    interest,
+                    all,
                     every.unwrap_or(s.every_minutes),
                     enabled,
                     0
                 ],
             )?;
+            tx.commit()?;
             Ok(one(c, id)?)
         })
         .await?;
@@ -663,7 +744,7 @@ mod tests {
             json!({ "kind": "gopher" }),
             json!({ "kind": "test", "config": [] }),
             json!({ "kind": "test", "config": { "only_matching": "yes" } }),
-            json!({ "kind": "test", "interest_id": "nope" }),
+            json!({ "kind": "test", "interests": ["nope"] }),
             json!({ "kind": "test", "every_minutes": 0 }),
         ] {
             let (status, got) = app
@@ -671,6 +752,85 @@ mod tests {
                 .await;
             assert_eq!(status, StatusCode::BAD_REQUEST, "{body} -> {got}");
         }
+    }
+
+    #[tokio::test]
+    async fn a_source_feeds_every_interest_or_the_ones_it_picks() {
+        let app = TestApp::new().await;
+        app.state_db(|c| {
+            c.execute_batch(
+                "INSERT INTO interests (id, name, rank) VALUES
+                    ('rust', 'Rust', 1), ('gpu', 'GPU kernels', 2), ('off', 'Off', 3);
+                 UPDATE interests SET enabled = 0 WHERE id = 'off';",
+            )
+            .unwrap();
+        })
+        .await;
+        let (status, s) = app
+            .request(
+                Method::POST,
+                "/api/sources",
+                Some(json!({ "kind": "test", "interests": ["gpu", "off"],
+                             "config": { "items": [{ "link": "https://a.example/1", "title": "One" }] } })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{s}");
+        assert_eq!(s["all_interests"], false);
+        assert_eq!(s["interests"], json!(["gpu", "off"]));
+        let id = s["id"].as_i64().unwrap();
+        app.request(Method::POST, &format!("/api/sources/{id}/run"), None)
+            .await;
+        let filed = |app: &TestApp| {
+            let state = app.state();
+            async move {
+                state
+                    .db
+                    .call(|c| {
+                        Ok(c.prepare(
+                            "SELECT interest_id FROM item_interests ORDER BY interest_id",
+                        )?
+                        .query_map([], |r| r.get::<_, String>(0))?
+                        .collect::<Result<Vec<_>, _>>()?)
+                    })
+                    .await
+                    .unwrap()
+            }
+        };
+        assert_eq!(
+            filed(&app).await,
+            ["gpu"],
+            "only the picked ones that are on"
+        );
+
+        let (_, s) = app
+            .request(
+                Method::PATCH,
+                &format!("/api/sources/{id}"),
+                Some(json!({ "all_interests": true })),
+            )
+            .await;
+        assert_eq!(s["all_interests"], true);
+        app.request(Method::POST, &format!("/api/sources/{id}/run"), None)
+            .await;
+        assert_eq!(filed(&app).await, ["gpu", "rust"]);
+
+        let (status, _) = app
+            .request(
+                Method::POST,
+                "/api/sources",
+                Some(json!({ "kind": "hn_search", "config": { "queries": 5 } })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        let (_, s) = app
+            .request(
+                Method::POST,
+                "/api/sources",
+                Some(json!({ "kind": "hn_search", "config": { "queries": " a \n\nb\na" } })),
+            )
+            .await;
+        assert_eq!(s["config"]["queries"], json!(["a", "b"]));
+        assert_eq!(s["all_interests"], true, "every interest unless it picks");
     }
 
     #[tokio::test]

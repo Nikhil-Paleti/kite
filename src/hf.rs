@@ -111,7 +111,7 @@ mod tests {
                 &crate::items::From {
                     source_id: None,
                     kind: "rss",
-                    interest: None,
+                    interests: &[],
                     only_matching: false,
                 },
                 vec![crate::items::tests::found(

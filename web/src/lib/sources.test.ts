@@ -8,14 +8,20 @@ describe('source form', () => {
   it('sends only what was filled, and the kind only when adding', () => {
     const f = { ...blankForm(rss), config: { url: ' https://x.dev/feed ' }, every: '' };
     expect(bodyOf(f, true)).toEqual({
-      body: { kind: 'rss', config: { url: 'https://x.dev/feed', only_matching: false }, interest_id: null },
+      body: {
+        kind: 'rss',
+        config: { url: 'https://x.dev/feed', only_matching: false },
+        all_interests: true,
+        interests: [],
+      },
     });
     const g = { ...f, name: 'X', interest: 'ml', every: '90', onlyMatching: true };
     expect(bodyOf(g, false)).toEqual({
       body: {
         name: 'X',
         config: { url: 'https://x.dev/feed', only_matching: true },
-        interest_id: 'ml',
+        all_interests: false,
+        interests: ['ml'],
         every_minutes: 90,
       },
     });
@@ -32,7 +38,8 @@ describe('source form', () => {
       kind: 'rss',
       name: 'Blog',
       config: { url: 'https://b/feed', only_matching: true },
-      interest_id: null,
+      all_interests: true,
+      interests: [],
       every_minutes: 60,
     } as unknown as Source;
     expect(formOf(s, rss)).toEqual({

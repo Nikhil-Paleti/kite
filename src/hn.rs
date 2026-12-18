@@ -7,7 +7,7 @@ use anyhow::Context;
 use serde::Deserialize;
 
 use crate::feed::{clip, plain};
-use crate::items::{Found, Matcher};
+use crate::items::Found;
 use crate::{AppState, settings};
 
 #[derive(Deserialize)]
@@ -27,7 +27,7 @@ struct Hit {
     story_text: Option<String>,
 }
 
-fn found(h: Hit, max_text: usize, interest: Option<&str>) -> Option<Found> {
+fn found(h: Hit, max_text: usize) -> Option<Found> {
     let comments = format!("https://news.ycombinator.com/item?id={}", h.id);
     Some(Found {
         link: h
@@ -43,7 +43,6 @@ fn found(h: Hit, max_text: usize, interest: Option<&str>) -> Option<Found> {
         points: Some(h.points.unwrap_or_default()),
         comments_url: comments,
         published_at: h.created_at_i.map(|t| t * 1000),
-        interests: interest.map(|i| vec![i.to_owned()]).unwrap_or_default(),
         ..Found::default()
     })
 }
@@ -92,41 +91,34 @@ pub async fn front(state: &AppState, timeout: Duration) -> anyhow::Result<Vec<Fo
     Ok(get(state, url, timeout)
         .await?
         .into_iter()
-        .filter_map(|h| found(h, a.max_text, None))
+        .filter_map(|h| found(h, a.max_text))
         .collect())
 }
 
-/// Stories from the last `hn.search_days` that mention each interest's
-/// watch terms, filed under that interest. A source tied to an interest
-/// searches only for it.
+/// Stories from the last `hn.search_days` that match each of `queries`,
+/// one search each.
 pub async fn search(
     state: &AppState,
-    only: Option<&str>,
+    queries: &[String],
     timeout: Duration,
 ) -> anyhow::Result<Vec<Found>> {
     let a = ask(state).await?;
-    let matchers: Vec<Matcher> = state.db.call(|c| Ok(crate::items::matchers(c)?)).await?;
     let since = (crate::now_ms() / 1000) - a.days.max(1) * 86_400;
     let mut out = Vec::new();
-    for m in matchers
-        .iter()
-        .filter(|m| only.is_none_or(|o| o == m.interest))
-    {
-        for term in &m.terms {
-            let mut url = endpoint(&a.base, "search")?;
-            url.query_pairs_mut()
-                .append_pair("query", term)
-                .append_pair("tags", "story")
-                .append_pair("numericFilters", &format!("created_at_i>{since}"))
-                .append_pair("hitsPerPage", &a.per_search.to_string());
-            out.extend(
-                get(state, url, timeout)
-                    .await
-                    .with_context(|| format!("searching for {term:?}"))?
-                    .into_iter()
-                    .filter_map(|h| found(h, a.max_text, Some(&m.interest))),
-            );
-        }
+    for q in queries {
+        let mut url = endpoint(&a.base, "search")?;
+        url.query_pairs_mut()
+            .append_pair("query", q)
+            .append_pair("tags", "story")
+            .append_pair("numericFilters", &format!("created_at_i>{since}"))
+            .append_pair("hitsPerPage", &a.per_search.to_string());
+        out.extend(
+            get(state, url, timeout)
+                .await
+                .with_context(|| format!("searching for {q:?}"))?
+                .into_iter()
+                .filter_map(|h| found(h, a.max_text)),
+        );
     }
     Ok(out)
 }
@@ -165,12 +157,12 @@ mod tests {
         base
     }
 
-    async fn run(app: &TestApp, kind: &str, interest: Option<&str>) -> Value {
+    async fn run(app: &TestApp, kind: &str, config: Value, interests: Value) -> Value {
         let (status, s) = app
             .request(
                 Method::POST,
                 "/api/sources",
-                Some(json!({ "kind": kind, "interest_id": interest })),
+                Some(json!({ "kind": kind, "config": config, "interests": interests })),
             )
             .await;
         assert_eq!(status, StatusCode::OK, "{s}");
@@ -196,24 +188,35 @@ mod tests {
                     ('rust', 'Rust'), ('gpu', 'GPU kernels')",
             )
             .unwrap();
-            crate::watch::set(c, "gpu", &["CUDA".into(), "triton".into()]).unwrap();
         })
         .await;
 
-        let body = run(&app, "hn_front", None).await;
+        let body = run(&app, "hn_front", json!({}), json!([])).await;
         assert_eq!(
             body["last"]["message"], "1 new, 0 seen before, 1 dropped",
             "{body}"
         );
 
-        let body = run(&app, "hn_search", Some("gpu")).await;
+        let body = run(
+            &app,
+            "hn_search",
+            json!({ "queries": "CUDA\ntriton\n" }),
+            json!(["gpu"]),
+        )
+        .await;
         assert_eq!(
             body["last"]["message"], "2 new, 0 seen before, 0 dropped",
             "{body}"
         );
-        let body = run(&app, "hn_search", None).await;
+        let body = run(
+            &app,
+            "hn_search",
+            json!({ "queries": ["Rust", "CUDA"] }),
+            json!([]),
+        )
+        .await;
         assert_eq!(
-            body["last"]["message"], "1 new, 2 seen before, 0 dropped",
+            body["last"]["message"], "1 new, 1 seen before, 0 dropped",
             "{body}"
         );
 
@@ -223,7 +226,7 @@ mod tests {
             .call(|c| {
                 Ok(c.prepare(
                     "SELECT i.title, ii.interest_id, i.points FROM items i
-                     JOIN item_interests ii ON ii.item_id = i.id ORDER BY i.title",
+                     JOIN item_interests ii ON ii.item_id = i.id ORDER BY i.title, ii.interest_id",
                 )?
                 .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
                 .collect::<Result<_, _>>()?)
@@ -234,8 +237,12 @@ mod tests {
             rows,
             [
                 ("All about CUDA".into(), "gpu".into(), 40),
+                ("All about CUDA".into(), "rust".into(), 40),
+                ("All about Rust".into(), "gpu".into(), 40),
                 ("All about Rust".into(), "rust".into(), 40),
                 ("All about triton".into(), "gpu".into(), 40),
+                ("Show HN: a thing".into(), "gpu".into(), 300),
+                ("Show HN: a thing".into(), "rust".into(), 300),
             ]
         );
     }

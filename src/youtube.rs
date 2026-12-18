@@ -1,5 +1,5 @@
-//! YouTube search through the YouTube Data API: recent videos that mention
-//! each interest's watch terms. Each search is one call, and kite never
+//! YouTube search through the YouTube Data API: recent videos that match a
+//! source's searches. Each search is one call, and kite never
 //! makes more than `youtube.daily_calls` in a day (UTC), so the API key's
 //! quota lasts. Channel uploads come through `rss` sources instead, which
 //! cost nothing.
@@ -11,7 +11,7 @@ use rusqlite::Connection;
 use serde_json::Value;
 
 use crate::feed::{clip, plain};
-use crate::items::{Found, Matcher};
+use crate::items::Found;
 use crate::quota::utc_now;
 use crate::{AppState, settings};
 
@@ -27,7 +27,7 @@ pub fn calls_today(c: &Connection) -> rusqlite::Result<i64> {
     crate::quota::used(c, API)
 }
 
-fn video(v: &Value, max_text: usize, interest: &str) -> Option<Found> {
+fn video(v: &Value, max_text: usize) -> Option<Found> {
     let id = v["id"]["videoId"].as_str()?;
     let s = &v["snippet"];
     let thumbs = &s["thumbnails"];
@@ -48,19 +48,18 @@ fn video(v: &Value, max_text: usize, interest: &str) -> Option<Found> {
             .as_str()
             .and_then(|d| chrono::DateTime::parse_from_rfc3339(d).ok())
             .map(|d| d.timestamp_millis()),
-        interests: vec![interest.to_owned()],
         ..Found::default()
     })
 }
 
-/// Searches recent videos for each active interest's watch terms (or only
-/// `only`'s), one call per term, until today's allowance runs out.
+/// Searches recent videos for each of `queries`, one call each, until
+/// today's allowance runs out.
 pub async fn search(
     state: &AppState,
-    only: Option<&str>,
+    queries: &[String],
     timeout: Duration,
 ) -> anyhow::Result<Vec<Found>> {
-    let (base, key, cap, per, days, max_text, matchers) = state
+    let (base, key, cap, per, days, max_text) = state
         .db
         .call(|c| {
             Ok((
@@ -70,7 +69,6 @@ pub async fn search(
                 settings::int(c, "youtube.results_per_search")?,
                 settings::int(c, "youtube.search_days")?,
                 settings::int(c, "items.text_chars")?.max(0) as usize,
-                crate::items::matchers(c)?,
             ))
         })
         .await?;
@@ -83,14 +81,10 @@ pub async fn search(
     let after = (utc_now() - chrono::Duration::days(days.max(1)))
         .format("%Y-%m-%dT%H:%M:%SZ")
         .to_string();
-    let terms: Vec<(&Matcher, &String)> = matchers
-        .iter()
-        .filter(|m| only.is_none_or(|o| o == m.interest))
-        .flat_map(|m| m.terms.iter().map(move |t| (m, t)))
-        .collect();
+    let terms = queries;
     let mut out = Vec::new();
     let mut searched = 0;
-    for (m, term) in &terms {
+    for term in terms {
         if !state.db.call(move |c| Ok(take_call(c, cap)?)).await? {
             break;
         }
@@ -131,7 +125,7 @@ pub async fn search(
                 .as_array()
                 .into_iter()
                 .flatten()
-                .filter_map(|v| video(v, max_text, &m.interest)),
+                .filter_map(|v| video(v, max_text)),
         );
     }
     if searched == 0 && !terms.is_empty() {
@@ -180,19 +174,14 @@ mod tests {
         app.state_db(|c| {
             c.execute_batch("INSERT INTO interests (id, name) VALUES ('gpu', 'GPU')")
                 .unwrap();
-            crate::watch::set(
-                c,
-                "gpu",
-                &["CUDA".into(), "triton".into(), "cutlass".into()],
-            )
-            .unwrap();
         })
         .await;
         let (status, s) = app
             .request(
                 Method::POST,
                 "/api/sources",
-                Some(json!({ "kind": "youtube_search" })),
+                Some(json!({ "kind": "youtube_search",
+                             "config": { "queries": ["CUDA", "triton", "cutlass"] } })),
             )
             .await;
         assert_eq!(status, StatusCode::OK, "{s}");

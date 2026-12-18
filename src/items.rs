@@ -127,8 +127,8 @@ pub struct Stored {
 pub struct From<'a> {
     pub source_id: Option<i64>,
     pub kind: &'a str,
-    /// The interest the source is tied to, if any.
-    pub interest: Option<&'a str>,
+    /// The interests the source feeds, all of them on.
+    pub interests: &'a [String],
     /// Drop items that fit no interest.
     pub only_matching: bool,
 }
@@ -160,9 +160,10 @@ pub fn store(
         // ones whose words it mentions.
         let mut fits: Vec<(String, Vec<String>)> = Vec::new();
         for id in from
-            .interest
-            .into_iter()
-            .chain(f.interests.iter().map(String::as_str))
+            .interests
+            .iter()
+            .chain(f.interests.iter())
+            .map(String::as_str)
         {
             if active(id) && !fits.iter().any(|(i, _)| i == id) {
                 fits.push((id.to_owned(), Vec::new()));
@@ -606,7 +607,7 @@ pub(crate) mod tests {
         From {
             source_id: None,
             kind: "rss",
-            interest: None,
+            interests: &[],
             only_matching: false,
         }
     }
@@ -693,10 +694,11 @@ pub(crate) mod tests {
         let db = db_with_interests().await;
         db.call(|c| {
             let rules = Rules::default();
+            let rust = ["rust".to_owned()];
             let tied = From {
                 source_id: None,
                 kind: "rss",
-                interest: Some("rust"),
+                interests: &rust,
                 only_matching: true,
             };
             let mut searched = found("https://a.example/1", "Nothing in the words");
@@ -710,7 +712,7 @@ pub(crate) mod tests {
             )?;
             assert_eq!(got.new, 2);
             let picky = From {
-                interest: None,
+                interests: &[],
                 ..tied
             };
             let got = store(
@@ -786,7 +788,7 @@ pub(crate) mod tests {
             let from = From {
                 source_id: None,
                 kind: "rss",
-                interest: None,
+                interests: &[],
                 only_matching: false,
             };
             store(

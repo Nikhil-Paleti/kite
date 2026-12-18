@@ -48,9 +48,10 @@
   }
   void load();
 
-  function interestName(id: string | null): string {
-    if (!id) return 'every interest';
-    return counts.interestName(id) ?? id;
+  function feeds(s: Source): string {
+    if (s.all_interests) return 'every interest';
+    if (!s.interests.length) return 'no interest';
+    return s.interests.map((id) => counts.interestName(id) ?? id).join(', ');
   }
 
   function replace(s: Source) {
@@ -116,7 +117,7 @@
           <div class="main">
             <button type="button" class="name" onclick={() => edit(s)}>{s.name === s.kind ? kindName(s.kind) : s.name}</button>
             <p class="meta">
-              {kindName(s.kind)} · for {interestName(s.interest_id)} · every {s.every_minutes} min
+              {kindName(s.kind)} · for {feeds(s)} · every {s.every_minutes} min
             </p>
             <p class="status" class:bad={s.last.ok === false}>
               {#if s.last.at === null}
