@@ -5,17 +5,21 @@ kite keeps the things you follow, why each matters to you,
 and brings you what's new for each one: papers, videos, Hacker News threads
 and blog posts. One Rust binary and a SQLite file, on your own server.
 
-Status: early. kite fetches its sources, has an MCP server, scores items
-the way you choose (off, a scheduled agent run over MCP, or any
-OpenAI-compatible API), and has a web app for a computer and a phone.
+Status: early. kite pulls each source on its own schedule, has an MCP
+server, analyzes what it finds for each of your interests (through any
+OpenAI-compatible API, by an agent you run over MCP, or both), and has a web
+app for a computer and a phone.
 
 ## How it fits together
 
-- **Fetching needs no model.** kite pulls its sources on a timer, drops
-  duplicates and obvious noise with plain rules, and stores the items.
-- **An MCP server, always.** Agents read new items and write scores and
-  summaries back.
-- **Settings, not code.** Sources, intervals, scoring and limits are
+- **Two stages, each on its own schedule.** Fetching pulls each source when
+  it's due, asks only for what changed, drops duplicates and obvious noise
+  with plain rules, and stores new items as not analyzed. It never calls a
+  model. Analysis then takes waiting items in batches and scores each one
+  for the interests its source feeds.
+- **An MCP server, always.** Agents read what kite found, analyze it, and
+  add items of their own as a source.
+- **Settings, not code.** Sources, schedules, analysis and limits are
   settings kept in kite's database. No provider or model is built in.
 
 ## Try it locally
@@ -38,9 +42,14 @@ the UI kit my apps share. `npm run build` writes `web/dist`, which is
 embedded in the binary when it's built, so kite is still one file. A
 binary built without it answers every page with a 503 saying so.
 
-On a computer it's a sidebar of places (Today, Saved, Ideas, Interests,
-each source) beside the feed; each interest's feed opens from Interests. On a phone it's a tab bar, and it can be added to
-the Home Screen: it has a web app manifest and icons, and runs full screen.
+On a computer it's a sidebar (Today, Saved, All, Ideas, Interests,
+Sources, and Settings at the foot) beside the page. Today ranks what was
+analyzed, with what's still waiting folded under it; All is everything
+fetched, filtered by source, interest or analyzed; each source has its own
+page with its schedule, the interests it feeds and what it found lately;
+each interest's feed opens from Interests. On a phone it's a tab bar (Today,
+More, Saved, Ideas), and it can be added to the Home Screen: it has a web
+app manifest and icons, and runs full screen.
 There is no offline mode; the feed needs the server.
 
 Pages may load pictures from any https site (items' thumbnails live on
@@ -58,9 +67,9 @@ The flags below only say how kite runs on the machine.
 ## Interests
 
 You keep your interests in kite, on the Interests page, ranked in the
-order you drag them into: a name, why it matters to you (needed; scoring
-and ideas read it) and a switch. kite fetches, scores and makes ideas only
-for the ones switched on.
+order you drag them into: a name, why it matters to you (needed; analysis
+and ideas read it) and a switch. Items are analyzed, shown in Today and
+turned into ideas only for the ones switched on.
 `GET /api/interests` lists them first-ranked first, `POST /api/interests`
 adds one at the bottom (`{"name", "why"}`), `PATCH /api/interests/{id}`
 switches one (`{"on": false}`) or changes its name or why,
@@ -74,7 +83,9 @@ A source is one place kite reads on a schedule. Each has its own interval
 as long after each failure, up to `sources.max_backoff_minutes`.
 `GET /api/sources` lists them with how the last read went; `POST`,
 `PATCH` and `DELETE` on `/api/sources` add, change and remove them, and
-`POST /api/sources/{id}/run` reads one now.
+`POST /api/sources/{id}/run` reads one now. Feeds are asked only for what
+changed since the last pull (ETag and Last-Modified), and Hacker News and
+Hugging Face skip what kite already has.
 
 Kinds of source:
 
@@ -84,6 +95,7 @@ Kinds of source:
 | `hf_papers` | none | Hugging Face daily papers (`hf.papers_per_day` of them); a paper also on arXiv is stored once. |
 | `hn_front` | none | The Hacker News front page (`hn.results_per_search` stories). |
 | `hn_search` | `queries` | Hacker News stories from the last `hn.search_days` for each search in `queries` (one per line). |
+| `agent` | none | Nothing: an agent you run adds its items with the MCP tool `add_items`. Its schedule is how often the agent should deliver, and kite marks the source late when it doesn't. |
 | `youtube_search` | `queries` | YouTube videos from the last `youtube.search_days` for each search in `queries`, one call per search, never more than `youtube.daily_calls` a day (UTC). Needs `youtube.api_key`. |
 
 What a source finds is stored once by its canonical address (tracking
@@ -148,7 +160,7 @@ read tools.
 | Tool | Does |
 |---|---|
 | `list_interests` | Active interests with why, how many items wait, and thumbs up/down titles |
-| `list_items` | Items newest first, by state (`unscored`, `unread`, `saved`, `hidden`, `all`), interest, kind or time |
+| `list_items` | Items newest first, by state (`unscored`: not analyzed yet; `unread`, `saved`, `hidden`, `all`), interest, kind or time |
 | `get_item` | One item in full |
 | `next_batch` | Takes a batch of items waiting for analysis, with their interests and your thumbs up/down; nobody else gets them until it's saved or runs out |
 | `save_analysis` | Saves a batch's 0-10 scores, summaries and whys, all or none; records who analyzed |
@@ -192,8 +204,9 @@ scripts/e2e.sh     # the whole app, end to end
 `scripts/e2e.sh` builds kite, starts it behind Caddy with the Caddyfile
 from `deploy/`, a stand-in login service and stand-ins for the sites kite
 reads, and then uses kite the way you and a scheduled agent would: adding
-interests, reading sources, scoring over MCP and through an API, and
-making ideas.
+interests and sources, pulling only what changed, analyzing over MCP and
+through an API without doing an item twice, an agent adding items as a
+source, and making ideas.
 
 kite has no hosted CI: each pull request carries the output of
 `scripts/check.sh`.
@@ -202,7 +215,7 @@ kite has no hosted CI: each pull request carries the output of
 
 [docs/setup.md](docs/setup.md) goes from a fresh build to a working feed:
 the systemd unit, Caddy with tessera (MCP included), your interests,
-sources, scoring and Litestream backups. The files are in `deploy/`.
+sources, analysis and Litestream backups. The files are in `deploy/`.
 
 ## Licence
 

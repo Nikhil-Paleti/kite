@@ -48,8 +48,9 @@ the user header (`KITE_USER_HEADER`) and sends the secret in
 ## 4. Add your interests
 
 Open **Interests** in the sidebar and press **Add interest** for each
-thing you follow, with why it matters to you: scoring and ideas read it.
-Switch one off there and kite stops fetching and scoring for it.
+thing you follow, with why it matters to you: analysis and ideas read it.
+Drag them into order; the top one counts most in Today. Switch one off and
+its items aren't analyzed, it leaves Today, and no ideas are made for it.
 
 ## 5. Add sources
 
@@ -59,9 +60,10 @@ a blog, a YouTube channel), the Hacker News front page or a Hacker News
 search for what you type in, Hugging Face daily papers, or a YouTube search
 for what you type in (needs `youtube.api_key`, under **Settings**,
 **Readers**). A source of kind agent is one an agent fills over MCP. Each
-source feeds the interests you pick and is pulled on its own schedule; the
-Sources page shows how each last went and when the next pull is. All
-filters by source.
+source feeds the interests you pick (all of them at first) and is pulled on
+its own schedule, in minutes, hours or days. The Sources page shows how each
+last went and when the next pull is; a source's name opens its own page,
+where you change it, pull it now and see what it found lately.
 
 ## 6. Choose who analyzes
 
@@ -79,6 +81,10 @@ batch at a time, so no item is done twice:
 
 Until something analyzes, Today shows new items newest first. Settings,
 Analysis shows what's waiting and how the last run went.
+
+Ideas come once a week. **Settings**, **Ideas**, **Who makes ideas** picks an
+agent over MCP (the default; the same prompt covers it), kite through the
+API above, or nobody.
 
 ## 7. Back up
 

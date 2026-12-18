@@ -18,7 +18,7 @@
 #   Environment=KITE_OWNER=<your user name in the proxy>
 # kite won't start without KITE_OWNER.
 #
-# Everything else (interests, sources, scoring, API keys)
+# Everything else (interests, sources, analysis, API keys)
 # is a setting you change in the app, kept in kite's database.
 #
 # kite listens on loopback only; Caddy (deploy/Caddyfile) is the way in,
@@ -53,7 +53,7 @@ StateDirectory=kite
 StateDirectoryMode=0700
 UMask=0077
 
-# kite reads the web (feeds, Hacker News, papers, YouTube, a scoring
+# kite reads the web (feeds, Hacker News, papers, YouTube, an analysis
 # API), so it may make outbound connections. It still
 # needs nothing but its data directory on disk.
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
