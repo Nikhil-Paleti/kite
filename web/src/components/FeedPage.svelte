@@ -1,13 +1,14 @@
 <script lang="ts">
   // A feed: Today, one interest, a source, or what you saved. Pages of 30,
   // older ones on "Show more". Today ranks what was analyzed, then folds
-  // away what's new and not analyzed yet.
-  import { Button, EmptyState, Icon, ListGroup, PageHeader, SkeletonRows, toast } from 'mica';
+  // away what's new and not analyzed yet. All filters by source, interest
+  // and whether an item was analyzed.
+  import { Button, EmptyState, Icon, ListGroup, PageHeader, Select, SkeletonRows, toast } from 'mica';
   import { api, problem } from '../lib/api';
   import { applyMark, belongs, undoOf, type Mark } from '../lib/marks';
   import type { CountsStore } from '../lib/counts.svelte';
   import type { Route } from '../lib/route';
-  import type { Item, Waiting } from '../lib/types';
+  import type { Item, Source, Waiting } from '../lib/types';
   import ItemActions from './ItemActions.svelte';
   import ItemRow from './ItemRow.svelte';
 
@@ -18,13 +19,27 @@
   const TITLES: Record<string, [string, string]> = {
     today: ['Today', 'The best of the last day, across your interests, ranked by analysis.'],
     saved: ['Saved', 'What you kept for later.'],
-    all: ['All', 'Everything kite filed, newest first.'],
-    hn: ['Hacker News', 'From the front page and your searches.'],
-    arxiv: ['arXiv', 'Papers from your arXiv feeds.'],
-    hf: ['Hugging Face', 'Daily papers people picked on Hugging Face.'],
-    blogs: ['Blogs', 'Posts from your blogs and feeds.'],
-    youtube: ['YouTube', 'Videos from your channels and searches.'],
+    all: ['All', 'Everything kite found, newest first.'],
   };
+
+  // All's filters. 0 and '' mean any.
+  let source = $state(0);
+  let interest = $state('');
+  let analyzed = $state<'any' | 'yes' | 'no'>('any');
+  let sources = $state<Source[]>([]);
+  const sourceOptions = $derived([
+    { value: 0, label: 'Every source' },
+    ...sources.map((s) => ({ value: s.id, label: s.name })),
+  ]);
+  const interestOptions = $derived([
+    { value: '', label: 'Every interest' },
+    ...(counts.current?.interests ?? []).map((i) => ({ value: i.id, label: i.name })),
+  ]);
+  const ANALYZED = [
+    { value: 'any' as const, label: 'Analyzed or not' },
+    { value: 'yes' as const, label: 'Analyzed' },
+    { value: 'no' as const, label: 'Not analyzed yet' },
+  ];
 
   let items = $state<Item[]>([]);
   let waiting = $state<Waiting | null>(null);
@@ -56,9 +71,12 @@
       }
       waiting = null;
       const before = append ? items.at(-1)?.id : undefined;
+      const all = r.view === 'all';
       const page = await api.feed({
         view: r.view,
-        interest: r.view === 'interest' ? r.interest : undefined,
+        interest: r.view === 'interest' ? r.interest : all && interest ? interest : undefined,
+        source: all && source ? source : undefined,
+        analyzed: all && analyzed !== 'any' ? analyzed === 'yes' : undefined,
         before,
         limit: PAGE,
       });
@@ -141,8 +159,21 @@
 
   $effect(() => {
     void route;
+    void source;
+    void interest;
+    void analyzed;
     items = [];
     void load(false);
+  });
+
+  $effect(() => {
+    if (route.view !== 'all' || sources.length) return;
+    api.sources().then(
+      (list) => (sources = list.sources),
+      () => {
+        // The filter still works without names; leave it at every source.
+      },
+    );
   });
 </script>
 
@@ -155,6 +186,14 @@
     {/snippet}
   </PageHeader>
 
+  {#if route.view === 'all'}
+    <div class="filters">
+      <Select label="Source" options={sourceOptions} bind:value={source} />
+      <Select label="Interest" options={interestOptions} bind:value={interest} />
+      <Select label="Analyzed" options={ANALYZED} bind:value={analyzed} />
+    </div>
+  {/if}
+
   {#if error}
     <EmptyState title="Couldn't load this feed" description={error}>
       {#snippet action()}<Button onclick={() => void load(false)}>Try again</Button>{/snippet}
@@ -166,7 +205,9 @@
       title="Nothing here yet"
       description={route.view === 'today'
         ? 'Items show up here once kite has read your sources and analyzed them.'
-        : 'New items show up here as kite reads your sources.'}
+        : route.view === 'all' && (source || interest || analyzed !== 'any')
+          ? 'Nothing matches these filters.'
+          : 'New items show up here as kite reads your sources.'}
     >
       {#snippet icon()}<Icon name="inbox" size="lg" />{/snippet}
     </EmptyState>
@@ -217,6 +258,12 @@
   }
   .list {
     border-top: 1px solid var(--mica-line);
+  }
+  .filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--mica-space-2);
+    margin-bottom: var(--mica-space-3);
   }
   .note {
     margin: var(--mica-space-2) 0;

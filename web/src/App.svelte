@@ -30,11 +30,11 @@
   type TabName = 'today' | 'browse' | 'saved' | 'ideas';
   const TABS: Tab<TabName>[] = $derived([
     { value: 'today', label: 'Today' },
-    { value: 'browse', label: 'Browse' },
+    { value: 'browse', label: 'More' },
     { value: 'saved', label: 'Saved' },
     { value: 'ideas', label: 'Ideas', badge: counts.current?.open_ideas || undefined },
   ]);
-  const TAB_ICONS: Record<TabName, IconName> = { today: 'today', browse: 'layers', saved: 'bookmark', ideas: 'lightbulb' };
+  const TAB_ICONS: Record<TabName, IconName> = { today: 'today', browse: 'menu', saved: 'bookmark', ideas: 'lightbulb' };
   const TAB_ROUTES: Record<TabName, Route> = {
     today: { page: 'feed', view: 'today' },
     browse: { page: 'browse' },

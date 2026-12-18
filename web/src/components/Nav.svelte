@@ -1,7 +1,7 @@
 <script lang="ts">
-  // The places in kite, for the sidebar: the feeds, Ideas and Interests,
-  // one per kind of source, and Settings, which the sidebar keeps at its
-  // foot. Each interest's feed opens from the Interests page.
+  // The places in kite, for the sidebar: Today, Saved, All, Ideas and
+  // Interests, and Settings, which the sidebar keeps at its foot. Each
+  // interest's feed opens from the Interests page; All filters by source.
   import { Icon, NavItem, NavSection, type IconName } from 'mica';
   import type { CountsStore } from '../lib/counts.svelte';
   import { same, type Route } from '../lib/route';
@@ -27,13 +27,6 @@
     { label: 'All', icon: 'inbox', route: { page: 'feed', view: 'all' } },
     { label: 'Ideas', icon: 'lightbulb', route: { page: 'ideas' } },
     { label: 'Interests', icon: 'target', route: { page: 'interests' } },
-  ];
-  const SOURCES: { label: string; icon: IconName; route: Route }[] = [
-    { label: 'Hacker News', icon: 'flame', route: { page: 'feed', view: 'hn' } },
-    { label: 'arXiv', icon: 'note', route: { page: 'feed', view: 'arxiv' } },
-    { label: 'Hugging Face', icon: 'star', route: { page: 'feed', view: 'hf' } },
-    { label: 'Blogs', icon: 'link', route: { page: 'feed', view: 'blogs' } },
-    { label: 'YouTube', icon: 'camera', route: { page: 'feed', view: 'youtube' } },
   ];
   const SETTINGS: Route = { page: 'settings' };
 
@@ -61,19 +54,6 @@
         onclick={go(f.route)}
         active={same(router.route, f.route)}
         count={count(f.route)}
-      >
-        {#snippet icon()}<Icon name={f.icon} />{/snippet}
-      </NavItem>
-    {/each}
-  </NavSection>
-
-  <NavSection title="Sources">
-    {#each SOURCES as f (f.label)}
-      <NavItem
-        label={f.label}
-        href={href(f.route)}
-        onclick={go(f.route)}
-        active={same(router.route, f.route)}
       >
         {#snippet icon()}<Icon name={f.icon} />{/snippet}
       </NavItem>

@@ -59,7 +59,7 @@ arXiv, Hugging Face, Blogs, YouTube) with its settings and an
 like `https://rss.arxiv.org/rss/cs.LG`, a blog, a YouTube channel), the
 Hacker News front page or a Hacker News search for what you type in,
 Hugging Face daily papers, or a YouTube search for what you type in
-(needs `youtube.api_key`). The sidebar has a feed for each kind.
+(needs `youtube.api_key`). All filters by source.
 Each source is for every interest or one, and reads on its own interval.
 
 ## 6. Choose who analyzes

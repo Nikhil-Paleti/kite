@@ -1,6 +1,5 @@
 <script lang="ts">
-  // The phone's list of places: the feeds, Ideas and Interests, then sources. On a computer the
-  // sidebar does this.
+  // The phone's list of places, the sidebar's on a computer.
   import { PageHeader } from 'mica';
   import type { CountsStore } from '../lib/counts.svelte';
   import type { Router } from '../lib/router.svelte';
@@ -10,7 +9,7 @@
 </script>
 
 <div class="page">
-  <PageHeader class="flush" title="Browse" />
+  <PageHeader class="flush" title="More" />
   <nav class="places" aria-label="Places">
     <Nav {router} {counts} />
   </nav>

@@ -128,10 +128,9 @@ asks for up to `ideas.per_interest` ideas per interest every
 - `GET /api/feed?view=` with `today` (the default: the last `feed.today_hours`,
   scored at least `feed.min_score` under an interest that's on, best first,
   each score weighed by its interest's rank as `feed.rank_weight_percent`
-  says), `interest&interest=ID`, `hn`,
-  `arxiv` (arXiv feeds), `hf` (Hugging Face papers), `blogs` (other feeds),
-  `youtube`, `saved` or `all`. `research` (every arXiv paper) still works.
-  Page back with `before=ID`.
+  says, plus `waiting`: what's not analyzed yet), `interest&interest=ID`,
+  `saved` or `all`. `all` takes `source=ID`, `interest=ID` and
+  `analyzed=true|false`. Page back with `before=ID`.
 - `GET /api/feed/counts`: unread per interest, saved, open ideas.
 - `GET` or `PATCH /api/items/{id}` with `read`, `saved`, `hidden` or
   `feedback` (1, -1, 0).

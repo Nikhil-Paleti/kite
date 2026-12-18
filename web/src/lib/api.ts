@@ -38,6 +38,10 @@ export class HttpError extends Error {
 export interface FeedQuery {
   view: View;
   interest?: string;
+  /** All only: items this source found. */
+  source?: number;
+  /** All only: analyzed items, or ones not analyzed yet. */
+  analyzed?: boolean;
   /** Only items older than this id: the next page. */
   before?: number;
   limit?: number;
@@ -85,6 +89,8 @@ export class Api {
   async feed(q: FeedQuery): Promise<Item[]> {
     const params = new URLSearchParams({ view: q.view });
     if (q.interest) params.set('interest', q.interest);
+    if (q.source !== undefined) params.set('source', String(q.source));
+    if (q.analyzed !== undefined) params.set('analyzed', String(q.analyzed));
     if (q.before !== undefined) params.set('before', String(q.before));
     if (q.limit !== undefined) params.set('limit', String(q.limit));
     const body = await this.json<{ items: Item[] }>(`/api/feed?${params}`);

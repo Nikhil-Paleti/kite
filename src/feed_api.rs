@@ -1,5 +1,5 @@
-//! The app's view of items: Today, per interest, Hacker News, research,
-//! YouTube and saved, plus marking an item read, saved, hidden or thumbed.
+//! The app's view of items: Today, per interest, saved and all (with
+//! filters), plus marking an item read, saved, hidden or thumbed.
 
 use axum::extract::{Path, Query, State};
 use axum::routing::get;
@@ -15,17 +15,16 @@ use crate::items::{self, Mark};
 use crate::{AppState, now_ms, settings};
 
 /// The views the app shows.
-const ARXIV: &str = "https://arxiv.org/";
-const YOUTUBE: &str = "https://youtube.com/";
-
-pub const VIEWS: &[&str] = &[
-    "today", "interest", "hn", "arxiv", "hf", "blogs", "research", "youtube", "saved", "all",
-];
+pub const VIEWS: &[&str] = &["today", "interest", "saved", "all"];
 
 #[derive(Debug, Default, Deserialize)]
 pub struct FeedQuery {
     pub view: Option<String>,
     pub interest: Option<String>,
+    /// All only: items this source found first.
+    pub source: Option<i64>,
+    /// All only: analyzed items (`true`) or ones not analyzed yet (`false`).
+    pub analyzed: Option<bool>,
     /// Only items with an id below this, for paging back.
     pub before: Option<i64>,
     pub limit: Option<i64>,
@@ -157,23 +156,12 @@ pub fn view(c: &Connection, q: &FeedQuery) -> Result<Vec<Value>, String> {
                     .ok_or("the interest view needs interest")?,
             );
         }
-        "hn" => query.kinds = vec!["hn_front".into(), "hn_search".into()],
-        // Hugging Face papers fold to arXiv addresses too, so each view goes
-        // by the kind of source that found the item first.
-        "arxiv" => {
-            query.kinds = vec!["rss".into()];
-            query.url_prefix = Some(ARXIV.into());
-        }
-        "hf" => query.kinds = vec!["hf_papers".into()],
-        "blogs" => {
-            query.kinds = vec!["rss".into()];
-            query.url_not = vec![ARXIV.into(), YOUTUBE.into()];
-        }
-        // Every paper, however found: kept for old links.
-        "research" => query.url_prefix = Some(ARXIV.into()),
-        "youtube" => query.url_prefix = Some(YOUTUBE.into()),
         "saved" => query.state = "saved".into(),
-        "all" => {}
+        "all" => {
+            query.interest = q.interest.clone();
+            query.source = q.source;
+            query.analyzed = q.analyzed;
+        }
         other => {
             return Err(format!(
                 "kite has no view {other:?}; it has {}",
@@ -368,8 +356,13 @@ mod tests {
         // A paper from an arXiv feed, filed nowhere, from two days ago.
         app.state_db(|c| {
             c.execute(
-                "INSERT INTO items (id, url, link, title, kind, found_at)
-                 VALUES (6, 'https://arxiv.org/abs/2401.2', 'a', 'a', 'rss', ?1)",
+                "INSERT INTO sources (id, kind, name, config, every_minutes, next_at, created_at) VALUES (7, 'rss', 'arXiv', '{}', 60, 0, 0)",
+                [],
+            )
+            .unwrap();
+            c.execute(
+                "INSERT INTO items (id, url, link, title, kind, found_at, source_id)
+                 VALUES (6, 'https://arxiv.org/abs/2401.2', 'a', 'a', 'rss', ?1, 7)",
                 [crate::now_ms() - 48 * 3_600_000],
             )
             .unwrap();
@@ -380,12 +373,13 @@ mod tests {
             [1, 2],
             "today: recent, at least 5, best first"
         );
-        assert_eq!(ids(&app, "?view=research").await, [6, 1]);
-        assert_eq!(ids(&app, "?view=arxiv").await, [6]);
-        assert_eq!(ids(&app, "?view=hf").await, [1]);
-        assert_eq!(ids(&app, "?view=blogs").await, [5, 4]);
-        assert_eq!(ids(&app, "?view=youtube").await, [2]);
-        assert_eq!(ids(&app, "?view=hn").await, [3]);
+        assert_eq!(ids(&app, "?view=all").await, [6, 5, 4, 3, 2, 1]);
+        assert_eq!(ids(&app, "?view=all&source=7").await, [6]);
+        assert_eq!(ids(&app, "?view=all&interest=ml").await, [5, 4, 3, 2, 1]);
+        assert_eq!(ids(&app, "?view=all&analyzed=true").await, [4, 3, 2, 1]);
+        assert_eq!(ids(&app, "?view=all&analyzed=false&interest=ml").await, [5]);
+        let (status, _) = app.request(Method::GET, "/api/feed?view=hn", None).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "per-source views are gone");
         assert_eq!(
             ids(&app, "?view=interest&interest=ml").await,
             [5, 4, 3, 2, 1]

@@ -13,11 +13,6 @@ export type Route =
 
 const FEEDS: Record<string, Exclude<View, 'interest'>> = {
   '/': 'today',
-  '/hn': 'hn',
-  '/arxiv': 'arxiv',
-  '/hf': 'hf',
-  '/blogs': 'blogs',
-  '/youtube': 'youtube',
   '/saved': 'saved',
   '/all': 'all',
 };
@@ -26,7 +21,10 @@ const PAGES = ['browse', 'ideas', 'interests', 'settings'] as const;
 
 /** Addresses kite had before, and where they live now. */
 const MOVED: Record<string, Route> = {
-  '/research': { page: 'feed', view: 'arxiv' },
+  // Each kind of source had its own feed; All filters by source now.
+  ...Object.fromEntries(
+    ['/hn', '/arxiv', '/hf', '/blogs', '/youtube', '/research'].map((p) => [p, { page: 'feed', view: 'all' } as Route]),
+  ),
   '/sources': { page: 'settings' },
 };
 

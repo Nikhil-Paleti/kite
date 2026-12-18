@@ -5,11 +5,6 @@ describe('routes', () => {
   it('round-trips every screen through its address', () => {
     const routes: Route[] = [
       { page: 'feed', view: 'today' },
-      { page: 'feed', view: 'hn' },
-      { page: 'feed', view: 'arxiv' },
-      { page: 'feed', view: 'hf' },
-      { page: 'feed', view: 'blogs' },
-      { page: 'feed', view: 'youtube' },
       { page: 'feed', view: 'saved' },
       { page: 'feed', view: 'all' },
       { page: 'feed', view: 'interest', interest: 'ml systems/2' },
@@ -23,7 +18,9 @@ describe('routes', () => {
   });
 
   it('sends old addresses to where they live now', () => {
-    expect(parse('/research')).toEqual({ page: 'feed', view: 'arxiv' });
+    expect(parse('/research')).toEqual({ page: 'feed', view: 'all' });
+    expect(parse('/hn')).toEqual({ page: 'feed', view: 'all' });
+    expect(parse('/youtube')).toEqual({ page: 'feed', view: 'all' });
     expect(parse('/sources')).toEqual({ page: 'settings' });
   });
 

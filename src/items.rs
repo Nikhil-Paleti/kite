@@ -213,11 +213,10 @@ pub struct Query {
     pub before: Option<i64>,
     /// Only items found at or after this time (ms).
     pub since: Option<i64>,
-    /// Only items whose canonical address starts with this, like
-    /// `https://arxiv.org/`.
-    pub url_prefix: Option<String>,
-    /// No items whose canonical address starts with any of these.
-    pub url_not: Vec<String>,
+    /// Only items this source found first.
+    pub source: Option<i64>,
+    /// Only items analyzed under some interest (`true`) or not yet (`false`).
+    pub analyzed: Option<bool>,
     pub limit: i64,
 }
 
@@ -284,21 +283,19 @@ pub fn list(c: &Connection, q: &Query) -> rusqlite::Result<Vec<serde_json::Value
     if let Some(since) = q.since {
         arg(&mut args, since.into(), " AND found_at >= ?", &mut sql);
     }
-    if let Some(prefix) = &q.url_prefix {
-        arg(
-            &mut args,
-            prefix.clone().into(),
-            " AND substr(url, 1, length(?)) = ?",
-            &mut sql,
-        );
+    if let Some(source) = q.source {
+        arg(&mut args, source.into(), " AND source_id = ?", &mut sql);
     }
-    for prefix in &q.url_not {
-        arg(
-            &mut args,
-            prefix.clone().into(),
-            " AND substr(url, 1, length(?)) <> ?",
-            &mut sql,
-        );
+    match q.analyzed {
+        Some(true) => sql.push_str(
+            " AND EXISTS (SELECT 1 FROM item_interests y WHERE y.item_id = i.id
+               AND y.score IS NOT NULL)",
+        ),
+        Some(false) => sql.push_str(
+            " AND NOT EXISTS (SELECT 1 FROM item_interests y WHERE y.item_id = i.id
+               AND y.score IS NOT NULL)",
+        ),
+        None => {}
     }
     arg(
         &mut args,

@@ -110,6 +110,13 @@ s, feed = call("GET", f"{KITE}/api/feed?view=all&limit=100", headers=ME)
 items = feed["items"]
 check(f"the All feed has {len(items)} items", len(items) >= 8, feed)
 check("a paper from Hugging Face is filed", any(i["kind"] == "hf_papers" for i in items))
+s, srcs = call("GET", f"{KITE}/api/sources", headers=ME)
+hf = next(x for x in srcs["sources"] if x["kind"] == "hf_papers")
+s, only = call("GET", f"{KITE}/api/feed?view=all&source={hf['id']}", headers=ME)
+check(f"All filtered to one source has {len(only['items'])} items, all its own",
+      s == 200 and only["items"] and all(i["kind"] == "hf_papers" for i in only["items"]), only)
+s, gone = call("GET", f"{KITE}/api/feed?view=hn", headers=ME)
+check("per-source feeds are gone", s == 400, gone)
 s, counts = call("GET", f"{KITE}/api/feed/counts", headers=ME)
 check("counts per interest", s == 200 and len(counts["interests"]) == 2, counts)
 
