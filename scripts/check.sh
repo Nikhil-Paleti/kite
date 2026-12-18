@@ -2,7 +2,7 @@
 # The checks every pull request runs, in Docker, so they need nothing on the
 # host but Docker: the web app's type check, tests and build, then
 # formatting, clippy with warnings as errors, and the server's tests.
-# kite has no hosted CI; paste this script's output into the pull request.
+# CI runs it on every pull request too (.github/workflows/ci.yml).
 # Any arguments go to `docker run` (a proxy, a network), as with build.sh.
 set -euo pipefail
 
