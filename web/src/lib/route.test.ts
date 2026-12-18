@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { href, parse, type Route } from './route';
+import { href, parse, shared, type Route } from './route';
 
 describe('routes', () => {
   it('round-trips every screen through its address', () => {
@@ -17,6 +17,22 @@ describe('routes', () => {
       { page: 'settings', section: 'youtube' },
     ];
     for (const r of routes) expect(parse(href(r))).toEqual(r);
+    const share: Route = { page: 'share', url: 'https://a.example/x?y=1&z=2', title: 'A & B' };
+    const at = new URL(href(share), 'https://kite.example');
+    expect(parse(at.pathname, at.search)).toEqual(share);
+    expect(parse('/share')).toEqual({ page: 'share', url: '', title: '' });
+  });
+
+  it('reads a link shared from another app', () => {
+    expect(shared('?url=https%3A%2F%2Fa.example%2Fp&title=A%20post')).toEqual({ url: 'https://a.example/p', title: 'A post' });
+    // The address in the text, as many Android apps send it.
+    expect(shared('?text=Look%20at%20this%20https%3A%2F%2Fb.example%2Fq%3Fr%3D1')).toEqual({
+      url: 'https://b.example/q?r=1',
+      title: 'Look at this',
+    });
+    expect(shared('?title=Ignored%3F&text=https%3A%2F%2Fc.example')).toEqual({ url: 'https://c.example', title: 'Ignored?' });
+    expect(shared('?url=https%3A%2F%2Fd.example&title=https%3A%2F%2Fd.example')).toEqual({ url: 'https://d.example', title: '' });
+    expect(shared('')).toEqual({ url: '', title: '' });
   });
 
   it('sends old addresses to where they live now', () => {

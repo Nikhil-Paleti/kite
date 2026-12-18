@@ -3,10 +3,10 @@
 import { href, parse, same, type Route } from './route';
 
 export class Router {
-  route = $state<Route>(parse(location.pathname));
+  route = $state<Route>(parse(location.pathname, location.search));
 
   constructor() {
-    addEventListener('popstate', () => (this.route = parse(location.pathname)));
+    addEventListener('popstate', () => (this.route = parse(location.pathname, location.search)));
   }
 
   go(to: Route) {

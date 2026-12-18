@@ -53,6 +53,11 @@ s, b = call("GET", f"{KITE}/", headers=ME)
 check("signed in, the web app loads", s == 200 and b"<script" in b, s)
 s, b = call("GET", f"{KITE}/manifest.webmanifest")
 check("the manifest is open for the Home Screen", s == 200, s)
+share_target = json.loads(b).get("share_target", {}) if isinstance(b, bytes) else b.get("share_target", {})
+check("the manifest puts kite in a phone's share sheet", share_target.get("action") == "/share"
+      and share_target.get("params") == {"title": "title", "text": "text", "url": "url"}, share_target)
+s, b = call("GET", f"{KITE}/share?url=https%3A%2F%2Fa.example%2Fp&title=A", headers=ME)
+check("a shared link opens the app", s == 200 and b"<script" in b, s)
 s, b = call("GET", f"{KITE}/api/me", headers=ME)
 check("kite knows who's signed in", s == 200 and b["user"] == "me" and b["via"] == "session", b)
 

@@ -66,6 +66,10 @@ its own schedule, in minutes, hours or days. The Sources page shows how each
 last went and when the next pull is; a source's name opens its own page,
 where you change it, pull it now and see what it found lately.
 
+To add a single link, press **Add link**: it goes into a source called
+Shared. To share links from your phone or any page, see
+[sharing.md](sharing.md).
+
 ## 6. Choose who analyzes
 
 Analysis scores each new item 0 to 10 for the interests it's filed under,

@@ -30,6 +30,9 @@
 
   const agent = $derived(source?.kind === 'agent');
   const shared = $derived(source?.kind === 'shared');
+  // A bookmark that sends the page you're on to kite's share page.
+  const bookmarklet = `javascript:(()=>{window.open('${location.origin}/share?url='+encodeURIComponent(location.href)+'&title='+encodeURIComponent(document.title),'_blank')})()`;
+  const shortcutUrl = `${location.origin}/share?url=`;
   let adding = $state(false);
   const back = { page: 'sources' } as const;
 
@@ -196,6 +199,26 @@
       {/if}
     </section>
 
+    {#if shared}
+      <section class="anywhere" aria-label="Share from anywhere">
+        <Subhead title="Share from anywhere" />
+        <p>
+          <strong>On a computer:</strong> drag
+          <a class="bookmarklet" href={bookmarklet} onclick={(e) => e.preventDefault()}>Add to kite</a>
+          to your bookmarks bar. Press it on any page to send that page here.
+        </p>
+        <p>
+          <strong>On Android:</strong> add kite to your Home Screen from Chrome's menu, and kite shows in the share
+          sheet.
+        </p>
+        <p>
+          <strong>On iPhone:</strong> make a shortcut that shows in the share sheet, takes URLs, and opens
+          <code>{shortcutUrl}</code> followed by the Shortcut Input. To add without opening kite, see the iPhone
+          steps in kite's docs/sharing.md.
+        </p>
+      </section>
+    {/if}
+
     <form onsubmit={save}>
       <SourceFields bind:form {kind} {interests} />
       {#if formError}<p class="error" role="alert">{formError}</p>{/if}
@@ -271,6 +294,24 @@
   }
   .list {
     border-top: 1px solid var(--mica-line);
+  }
+  .anywhere p {
+    margin: 0 0 var(--mica-space-2);
+    color: var(--mica-text-2);
+    font: var(--mica-type-small);
+  }
+  .anywhere code {
+    word-break: break-all;
+  }
+  .bookmarklet {
+    display: inline-block;
+    padding: 0 var(--mica-space-2);
+    border: 1px solid var(--mica-line);
+    border-radius: var(--mica-radius-sm);
+    color: var(--mica-text);
+    font-weight: 600;
+    text-decoration: none;
+    cursor: grab;
   }
   @media (max-width: 760px) {
     .page {

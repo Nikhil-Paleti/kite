@@ -8,6 +8,7 @@
   import IdeasPage from './components/IdeasPage.svelte';
   import InterestsPage from './components/InterestsPage.svelte';
   import SettingsPage from './components/SettingsPage.svelte';
+  import SharePage from './components/SharePage.svelte';
   import SourcePage from './components/SourcePage.svelte';
   import SourcesPage from './components/SourcesPage.svelte';
   import KiteMark from './components/KiteMark.svelte';
@@ -68,6 +69,8 @@
     <SourcesPage {counts} {router} />
   {:else if router.route.page === 'source'}
     <SourcePage id={router.route.id} {counts} {router} />
+  {:else if router.route.page === 'share'}
+    <SharePage url={router.route.url} title={router.route.title} {counts} {router} />
   {:else if router.route.page === 'settings'}
     <SettingsPage {counts} {router} section={router.route.section} />
   {:else if router.route.page === 'browse'}

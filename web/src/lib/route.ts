@@ -11,6 +11,7 @@ export type Route =
   | { page: 'interests' }
   | { page: 'sources' }
   | { page: 'source'; id: number }
+  | { page: 'share'; url: string; title: string }
   | { page: 'settings'; section?: string };
 
 const FEEDS: Record<string, Exclude<View, 'interest'>> = {
@@ -29,8 +30,26 @@ const MOVED: Record<string, Route> = {
   ),
 };
 
+/**
+ * A link shared to kite, from `/share?url=&title=&text=`: what a phone's
+ * share sheet, the bookmarklet or a shortcut opens. Many apps put the
+ * address in the text, with words around it; those words are the title
+ * when no title came.
+ */
+export function shared(search: string): { url: string; title: string } {
+  const q = new URLSearchParams(search);
+  const text = (q.get('text') ?? '').trim();
+  const found = /https?:\/\/\S+/.exec(text)?.[0] ?? '';
+  const url = (q.get('url') ?? '').trim() || found;
+  let title = (q.get('title') ?? '').trim();
+  if (!title) title = (found ? text.replace(found, '') : text).replace(/\s+/g, ' ').trim();
+  if (title === url) title = '';
+  return { url, title };
+}
+
 /** The screen for an address. Anything kite doesn't know is Today. */
-export function parse(path: string): Route {
+export function parse(path: string, search = ''): Route {
+  if (path === '/share') return { page: 'share', ...shared(search) };
   if (MOVED[path]) return MOVED[path];
   const feed = FEEDS[path];
   if (feed) return { page: 'feed', view: feed };
@@ -54,6 +73,13 @@ export function parse(path: string): Route {
 export function href(route: Route): string {
   if (route.page === 'settings' && route.section) return `/settings/${route.section}`;
   if (route.page === 'source') return `/sources/${route.id}`;
+  if (route.page === 'share') {
+    const q = new URLSearchParams();
+    if (route.url) q.set('url', route.url);
+    if (route.title) q.set('title', route.title);
+    const s = q.toString();
+    return s ? `/share?${s}` : '/share';
+  }
   if (route.page !== 'feed') return `/${route.page}`;
   if (route.view === 'interest') return `/i/${encodeURIComponent(route.interest)}`;
   return route.view === 'today' ? '/' : `/${route.view}`;
