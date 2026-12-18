@@ -8,6 +8,7 @@ export const KIND_NAMES: Record<string, string> = {
   hn_front: 'Hacker News front page',
   hn_search: 'Hacker News search',
   youtube_search: 'YouTube search',
+  agent: 'An agent, over MCP',
 };
 
 export function kindName(kind: string): string {

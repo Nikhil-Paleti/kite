@@ -389,73 +389,9 @@ pub fn feedback_examples(
     Ok(json!({ "liked": side(1)?, "disliked": side(-1)? }))
 }
 
-/// One score an agent or the endpoint scorer gives an item under an
-/// interest: 0 (not worth your time) to 10 (drop everything).
-#[derive(Debug, Clone, serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Score {
-    pub item: i64,
-    pub interest: String,
-    pub score: f64,
-    #[serde(default)]
-    pub summary: String,
-    #[serde(default)]
-    pub why: String,
-}
-
 /// The most a summary or reason may hold, so one runaway answer can't fill
 /// the database.
 pub const SCORE_TEXT_MAX: usize = 4000;
-
-/// Saves scores, all or none. A score for an item not yet filed under the
-/// interest files it there. `by` is who scored: an agent's name or the
-/// endpoint's model.
-pub fn save_scores(
-    c: &mut Connection,
-    scores: &[Score],
-    by: &str,
-    now: i64,
-) -> anyhow::Result<usize> {
-    let tx = c.transaction()?;
-    for (n, s) in scores.iter().enumerate() {
-        let at = |m: &str| anyhow::anyhow!("score {}: {m}", n + 1);
-        if !(0.0..=10.0).contains(&s.score) {
-            return Err(at("score goes from 0 to 10"));
-        }
-        if s.summary.chars().count() > SCORE_TEXT_MAX || s.why.chars().count() > SCORE_TEXT_MAX {
-            return Err(at(&format!(
-                "summary and why hold {SCORE_TEXT_MAX} characters at most"
-            )));
-        }
-        let item: bool = tx
-            .query_row("SELECT 1 FROM items WHERE id = ?1", [s.item], |_| Ok(true))
-            .optional()?
-            .unwrap_or(false);
-        if !item {
-            return Err(at(&format!("kite has no item {}", s.item)));
-        }
-        let interest: bool = tx
-            .query_row(
-                "SELECT 1 FROM interests WHERE id = ?1",
-                [&s.interest],
-                |_| Ok(true),
-            )
-            .optional()?
-            .unwrap_or(false);
-        if !interest {
-            return Err(at(&format!("kite has no interest {:?}", s.interest)));
-        }
-        tx.execute(
-            "INSERT INTO item_interests (item_id, interest_id, score, summary, why, scored_by, scored_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
-             ON CONFLICT (item_id, interest_id) DO UPDATE SET score = ?3, summary = ?4,
-                why = ?5, scored_by = ?6, scored_at = ?7",
-            params![s.item, s.interest, s.score, s.summary.trim(), s.why.trim(), by, now],
-        )?;
-    }
-    tx.commit()?;
-    Ok(scores.len())
-}
 
 /// What you or an agent did with an item. `None` leaves a field as it is.
 #[derive(Debug, Default, Clone, serde::Deserialize)]
@@ -718,7 +654,7 @@ pub(crate) mod tests {
     }
 
     #[tokio::test]
-    async fn scores_and_marks() {
+    async fn marks_items() {
         let db = db_with_interests().await;
         db.call(|c| {
             let from = From {
@@ -737,49 +673,6 @@ pub(crate) mod tests {
             let id: i64 = c
                 .query_row("SELECT id FROM items", [], |r| r.get(0))
                 .unwrap();
-            let interest: String = c
-                .query_row("SELECT id FROM interests LIMIT 1", [], |r| r.get(0))
-                .unwrap();
-            let good = Score {
-                item: id,
-                interest: interest.clone(),
-                score: 7.5,
-                summary: " Short. ".into(),
-                why: "Fits.".into(),
-            };
-            let bad = Score {
-                score: 11.0,
-                ..good.clone()
-            };
-            let err = save_scores(c, &[good.clone(), bad], "agent", 5).unwrap_err();
-            assert_eq!(err.to_string(), "score 2: score goes from 0 to 10");
-            let none: i64 = c
-                .query_row(
-                    "SELECT count(*) FROM item_interests WHERE score IS NOT NULL",
-                    [],
-                    |r| r.get(0),
-                )
-                .unwrap();
-            assert_eq!(none, 0, "all or nothing");
-            assert_eq!(save_scores(c, &[good], "agent", 5).unwrap(), 1);
-            let item = get(c, id).unwrap().unwrap();
-            let filed = item["interests"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .find(|i| i["id"] == interest.as_str())
-                .unwrap();
-            assert_eq!(filed["score"], 7.5);
-            assert_eq!(filed["summary"], "Short.");
-            assert_eq!(filed["scored_by"], "agent");
-            let missing = Score {
-                item: 999,
-                interest,
-                score: 1.0,
-                summary: String::new(),
-                why: String::new(),
-            };
-            assert!(save_scores(c, &[missing], "a", 5).is_err());
 
             let m = Mark {
                 saved: Some(true),

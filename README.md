@@ -134,7 +134,8 @@ asks for up to `ideas.per_interest` ideas per interest every
 ## MCP
 
 kite is an MCP server at `/mcp` (Streamable HTTP, stateless, POST only), so a
-scheduled Claude run or any other agent can read what kite found and score it.
+scheduled Claude run or any other agent can read what kite found, analyze it,
+and add items of its own.
 It sits behind the same login as the app; a read-only token can call only the
 read tools.
 
@@ -143,7 +144,10 @@ read tools.
 | `list_interests` | Active interests with why, how many items wait, and thumbs up/down titles |
 | `list_items` | Items newest first, by state (`unscored`, `unread`, `saved`, `hidden`, `all`), interest, kind or time |
 | `get_item` | One item in full |
-| `score_items` | Saves 0-10 scores with a summary and why, per item and interest, up to 100 at a time; records who scored |
+| `next_batch` | Takes a batch of items waiting for analysis, with their interests and your thumbs up/down; nobody else gets them until it's saved or runs out |
+| `save_analysis` | Saves a batch's 0-10 scores, summaries and whys, all or none; records who analyzed |
+| `list_sources` | Sources with their schedules, what they feed and how their last pull went |
+| `add_items` | Adds items to a source of kind `agent`, filed under what that source feeds, up to 100 at a time |
 | `mark_item` | Read, saved, hidden, thumbs up or down |
 | `week_items` | An interest's best-scored items from the last `ideas.week_days` days |
 | `save_ideas` | Saves ideas drawn from those items |

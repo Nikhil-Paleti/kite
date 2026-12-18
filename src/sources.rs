@@ -39,6 +39,11 @@ pub const KINDS: &[Kind] = &[
         config: &[("url", "The feed's address.")],
     },
     Kind {
+        kind: "agent",
+        about: "Items an agent you run adds over kite's MCP server with add_items: one that watches GitHub repos, a lab's research pages, anything. Its schedule is how often the agent should deliver; kite shows it as late when it doesn't.",
+        config: &[],
+    },
+    Kind {
         kind: "hf_papers",
         about: "Hugging Face daily papers. A paper also found on arXiv is stored once.",
         config: &[],
@@ -160,6 +165,7 @@ async fn fetch(state: &AppState, s: &Source, timeout: Duration) -> anyhow::Resul
                 crate::youtube::search(state, &queries(s), timeout, &s.cursor).await?;
             Ok(Fetched::new(found, cursor))
         }
+        "agent" => bail!("an agent adds this source's items over MCP; kite doesn't pull it"),
         #[cfg(test)]
         "test" => Ok(Fetched::new(test_fetch(&s.config)?, s.cursor.clone())),
         other => bail!("kite can't read {other} sources"),
@@ -336,7 +342,60 @@ fn row_json(r: &rusqlite::Row<'_>) -> rusqlite::Result<Value> {
             "ok": r.get::<_, Option<bool>>(10)?,
             "message": r.get::<_, String>(11)?,
         },
+        "late": late(&s, r.get(9)?, now_ms()),
     }))
+}
+
+/// Whether an agent's source missed its delivery: nothing in twice its
+/// schedule since the last one. One that never delivered isn't late yet.
+fn late(s: &Source, last_at: Option<i64>, now: i64) -> bool {
+    s.kind == "agent"
+        && s.enabled
+        && last_at.is_some_and(|at| now > at + 2 * s.every_minutes.max(1) * 60_000)
+}
+
+/// Stores what an agent delivered for one of its sources and records it
+/// as the source's last pull. Only an agent's source that's on takes items.
+pub fn deliver(c: &mut Connection, id: i64, found: Vec<Found>, now: i64) -> anyhow::Result<Value> {
+    let Some(source) = load(c, id)? else {
+        bail!("kite has no source {id}");
+    };
+    if source.kind != "agent" {
+        bail!(
+            "source {id} is a {} source, which kite reads itself; add items to an agent source",
+            source.kind
+        );
+    }
+    if !source.enabled {
+        bail!("source {id} is switched off");
+    }
+    let max_text = settings::int(c, "items.text_chars")?.max(0) as usize;
+    let found: Vec<Found> = found
+        .into_iter()
+        .map(|mut f| {
+            f.text = crate::feed::clip(&f.text, max_text);
+            f
+        })
+        .collect();
+    let rules = Rules::load(c)?;
+    let interests = feeds(c, &source)?;
+    let from = items::From {
+        source_id: Some(id),
+        kind: "agent",
+        interests: &interests,
+    };
+    let stored = items::store(c, &from, found, &rules, now)?;
+    c.execute(
+        "UPDATE sources SET fails = 0, last_at = ?2, last_ok = 1, last_message = ?3,
+             next_at = ?4 WHERE id = ?1",
+        params![
+            id,
+            now,
+            summary(&stored),
+            now + source.every_minutes.max(1) * 60_000
+        ],
+    )?;
+    Ok(json!({ "new": stored.new, "seen": stored.seen, "dropped": stored.dropped }))
 }
 
 /// Adds the interests a source picked to its row.
@@ -484,7 +543,8 @@ pub async fn run_due(state: &AppState) -> anyhow::Result<Option<i64>> {
         .db
         .call(move |c| {
             Ok(c.prepare(&format!(
-                "SELECT {COLUMNS} FROM sources WHERE enabled = 1 AND next_at <= ?1
+                "SELECT {COLUMNS} FROM sources
+                 WHERE enabled = 1 AND kind != 'agent' AND next_at <= ?1
                  ORDER BY next_at, id"
             ))?
             .query_map([now], source_of)?
@@ -499,7 +559,7 @@ pub async fn run_due(state: &AppState) -> anyhow::Result<Option<i64>> {
         .call(|c| {
             items::prune(c, now_ms())?;
             Ok(c.query_row(
-                "SELECT min(next_at) FROM sources WHERE enabled = 1",
+                "SELECT min(next_at) FROM sources WHERE enabled = 1 AND kind != 'agent'",
                 [],
                 |r| r.get(0),
             )?)
@@ -761,6 +821,11 @@ async fn run_now(State(state): State<AppState>, Path(id): Path<i64>) -> ApiResul
         .call(move |c| Ok(load(c, id)?))
         .await?
         .ok_or_else(|| ApiError::NotFound("no such source".into()))?;
+    if source.kind == "agent" {
+        return Err(ApiError::BadRequest(
+            "an agent adds this source's items over MCP; kite doesn't pull it".into(),
+        ));
+    }
     let _ = run(&state, source).await;
     state.wake.notify_one();
     let row = state.db.call(move |c| Ok(one(c, id)?)).await?;

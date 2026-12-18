@@ -19,7 +19,7 @@ export interface Item {
   text: string;
   author: string;
   thumbnail: string;
-  /** Where it came from: rss, hn_front, hn_search, hf_papers, youtube_search. */
+  /** Where it came from: rss, hn_front, hn_search, hf_papers, youtube_search, agent. */
   kind: string;
   points: number | null;
   comments_url: string;
@@ -84,6 +84,8 @@ export interface Source {
   /** Failed reads in a row. */
   fails: number;
   last: { at: number | null; ok: boolean | null; message: string };
+  /** An agent source that's on and sent nothing for twice its schedule. */
+  late: boolean;
 }
 
 /** A kind of source kite can read, and what its config takes. */

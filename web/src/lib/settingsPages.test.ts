@@ -24,6 +24,7 @@ const source = (kind: string, url = ''): Source => ({
   enabled: true,
   next_at: 0,
   fails: 0,
+    late: false,
   last: { at: null, ok: null, message: '' },
 });
 

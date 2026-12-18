@@ -113,20 +113,43 @@ check("a paper from Hugging Face is filed", any(i["kind"] == "hf_papers" for i i
 s, counts = call("GET", f"{KITE}/api/feed/counts", headers=ME)
 check("counts per interest", s == 200 and len(counts["interests"]) == 2, counts)
 
-# A scheduled agent scores over MCP.
-err, out = mcp("tok-kite-read", "score_items", {"scores": [{"item": items[0]["id"], "interest": ids["Rust"], "score": 5}]})
-check("a read-only token can't score", err, out)
+# A scheduled agent analyzes over MCP, a batch at a time.
+err, out = mcp("tok-kite-read", "next_batch", {})
+check("a read-only token can't take a batch", err, out)
 err, out = mcp("tok-agent", "list_interests", {})
 check("agent lists interests over MCP", not err and len(out["interests"]) == 2, out)
-err, out = mcp("tok-agent", "list_items", {"interest": ids["Rust"], "state": "unscored"})
-rust_items = out["items"]
-check(f"agent sees {len(rust_items)} unscored Rust items", not err and rust_items, out)
-scores = [{"item": i["id"], "interest": ids["Rust"], "score": 9 if "tokio" in i["title"].lower() or "rust" in i["title"].lower() else 3,
-           "summary": "Summary by the agent.", "why": "Agent's reason."} for i in rust_items]
-err, out = mcp("tok-agent", "score_items", {"scores": scores})
-check("agent saved scores", not err, out)
-err, out = mcp("tok-agent", "list_items", {"interest": ids["Rust"], "state": "unscored"})
-check("nothing left unscored for Rust", not err and out["items"] == [], out)
+err, batch = mcp("tok-agent", "next_batch", {"size": 5})
+check(f"agent takes batch {batch.get('batch')} of {len(batch.get('items', []))} items", not err and batch["items"], batch)
+analyses = [{"item": i["id"], "interest": n, "score": 9 if "rust" in i["title"].lower() or "tokio" in i["title"].lower() else 3,
+             "summary": "Summary by the agent.", "why": "Agent's reason."} for i in batch["items"] for n in i["interests"]]
+err, out = mcp("tok-agent", "save_analysis", {"batch": batch["batch"], "analyses": analyses})
+check("agent saved the batch", not err, out)
+err, out = mcp("tok-agent", "save_analysis", {"batch": batch["batch"], "analyses": analyses})
+check("a batch saves once", err, out)
+s, counts = call("GET", f"{KITE}/api/analysis", headers=ME)
+check(f"{counts['analyzed']} analyzed, {counts['waiting']} waiting", s == 200 and counts["analyzed"] >= len(batch["items"]) and counts["taken"] == 0, counts)
+
+# An agent fetches for kite: its source takes what it adds.
+s, src = call("POST", f"{KITE}/api/sources", {"kind": "agent", "name": "Repo watcher", "all_interests": False,
+                                               "interests": [ids["Rust"]], "every_minutes": 60}, ME)
+check("added an agent source", s == 200 and src["kind"] == "agent", src)
+s, b = call("POST", f"{KITE}/api/sources/{src['id']}/run", None, ME)
+check("kite doesn't pull an agent's source", s == 400, b)
+err, out = mcp("tok-agent", "list_sources", {})
+check("agent sees the sources", not err and any(x["id"] == src["id"] for x in out["sources"]), out)
+new = {"source": src["id"], "items": [{"link": "https://github.com/tokio-rs/axum/releases/tag/v9", "title": "axum v9 is out",
+                                        "text": "A release of the Rust web framework."}]}
+err, out = mcp("tok-kite-read", "add_items", new)
+check("a read-only token can't add items", err, out)
+err, out = mcp("tok-agent", "add_items", new)
+check("agent added an item", not err and out["new"] == 1, out)
+err, out = mcp("tok-agent", "add_items", new)
+check("the same item twice is seen, not added", not err and out["new"] == 0 and out["seen"] == 1, out)
+s, all_sources = call("GET", f"{KITE}/api/sources", headers=ME)
+after = next(x for x in all_sources["sources"] if x["id"] == src["id"])
+check(f"the agent source shows its last delivery: {after.get('last', {}).get('message')}", s == 200 and after["last"]["ok"] and after["late"] is False, after)
+err, out = mcp("tok-agent", "list_items", {"interest": ids["Rust"], "kinds": ["agent"], "state": "all"})
+check("the agent's item is filed under Rust", not err and [i["title"] for i in out["items"]] == ["axum v9 is out"], out)
 
 # The other way: kite scores through any OpenAI-compatible endpoint.
 s, b = call("PATCH", f"{KITE}/api/settings", {"scoring.mode": "endpoint", "analysis.endpoint_url": f"{W}/llm/v1",
