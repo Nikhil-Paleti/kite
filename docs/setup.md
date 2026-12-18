@@ -53,14 +53,15 @@ Switch one off there and kite stops fetching and scoring for it.
 
 ## 5. Add sources
 
-In **Settings**, each kind of source has its own page (Hacker News,
-arXiv, Hugging Face, Blogs, YouTube) with its settings and an
-**Add source** button. kite reads any RSS or Atom feed (an arXiv listing
-like `https://rss.arxiv.org/rss/cs.LG`, a blog, a YouTube channel), the
-Hacker News front page or a Hacker News search for what you type in,
-Hugging Face daily papers, or a YouTube search for what you type in
-(needs `youtube.api_key`). All filters by source.
-Each source is for every interest or one, and reads on its own interval.
+Open **Sources** in the sidebar and press **Add source**. kite reads any
+RSS or Atom feed (an arXiv listing like `https://rss.arxiv.org/rss/cs.LG`,
+a blog, a YouTube channel), the Hacker News front page or a Hacker News
+search for what you type in, Hugging Face daily papers, or a YouTube search
+for what you type in (needs `youtube.api_key`, under **Settings**,
+**Readers**). A source of kind agent is one an agent fills over MCP. Each
+source feeds the interests you pick and is pulled on its own schedule; the
+Sources page shows how each last went and when the next pull is. All
+filters by source.
 
 ## 6. Choose who analyzes
 

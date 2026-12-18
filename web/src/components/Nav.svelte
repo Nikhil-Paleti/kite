@@ -1,6 +1,6 @@
 <script lang="ts">
-  // The places in kite, for the sidebar: Today, Saved, All, Ideas and
-  // Interests, and Settings, which the sidebar keeps at its foot. Each
+  // The places in kite, for the sidebar: Today, Saved, All, Ideas,
+  // Interests and Sources, and Settings, which the sidebar keeps at its foot. Each
   // interest's feed opens from the Interests page; All filters by source.
   import { Icon, NavItem, NavSection, type IconName } from 'mica';
   import type { CountsStore } from '../lib/counts.svelte';
@@ -27,6 +27,7 @@
     { label: 'All', icon: 'inbox', route: { page: 'feed', view: 'all' } },
     { label: 'Ideas', icon: 'lightbulb', route: { page: 'ideas' } },
     { label: 'Interests', icon: 'target', route: { page: 'interests' } },
+    { label: 'Sources', icon: 'layers', route: { page: 'sources' } },
   ];
   const SETTINGS: Route = { page: 'settings' };
 

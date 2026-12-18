@@ -11,6 +11,7 @@ describe('routes', () => {
       { page: 'browse' },
       { page: 'ideas' },
       { page: 'interests' },
+      { page: 'sources' },
       { page: 'settings' },
       { page: 'settings', section: 'youtube' },
     ];
@@ -21,7 +22,6 @@ describe('routes', () => {
     expect(parse('/research')).toEqual({ page: 'feed', view: 'all' });
     expect(parse('/hn')).toEqual({ page: 'feed', view: 'all' });
     expect(parse('/youtube')).toEqual({ page: 'feed', view: 'all' });
-    expect(parse('/sources')).toEqual({ page: 'settings' });
   });
 
   it('sends unknown or broken addresses to Today', () => {

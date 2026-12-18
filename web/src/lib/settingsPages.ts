@@ -1,9 +1,9 @@
-// The settings screen's pages: kite's own settings, analysis and
-// ideas, then one page per kind of source, each with its settings and the
-// sources of that kind.
+// The settings screen's pages: kite's own settings, analysis, ideas, and
+// the readers kite pulls sources with. Sources themselves have their own
+// page.
 
 import type { IconName } from 'mica';
-import type { Setting, Source } from './types';
+import type { Setting } from './types';
 
 export interface SettingsPage {
   id: string;
@@ -12,10 +12,6 @@ export interface SettingsPage {
   about: string;
   /** Headings on the page, each with the settings under it. */
   sections: { title: string; keys: (key: string) => boolean }[];
-  /** The sources this page lists, for a source's page. */
-  sources?: (s: Source) => boolean;
-  /** The kinds Add source offers here. */
-  kinds?: string[];
 }
 
 const prefix =
@@ -24,9 +20,6 @@ const prefix =
     p.includes(key.split('.')[0] ?? '');
 const only = (...k: string[]) => (key: string) => k.includes(key);
 
-const feedUrl = (s: Source) => String(s.config.url ?? '');
-const isArxiv = (s: Source) => s.kind === 'rss' && /(^|\.|\/\/)arxiv\.org\//i.test(feedUrl(s));
-const isYoutubeFeed = (s: Source) => s.kind === 'rss' && /(^|\.|\/\/)youtube\.com\//i.test(feedUrl(s));
 
 export const GENERAL: SettingsPage[] = [
   {
@@ -59,60 +52,26 @@ export const GENERAL: SettingsPage[] = [
     about: 'Ideas for things to do, drawn from a week of each interest. They stay in kite.',
     sections: [{ title: 'Ideas', keys: prefix('ideas') }],
   },
-];
-
-export const SOURCE_PAGES: SettingsPage[] = [
   {
-    id: 'hn',
-    title: 'Hacker News',
-    icon: 'flame',
-    about: 'The front page, and searches for what you type in.',
-    sections: [{ title: 'Hacker News', keys: (k) => prefix('hn')(k) || k === 'noise.hn_min_points' }],
-    sources: (s) => s.kind === 'hn_front' || s.kind === 'hn_search',
-    kinds: ['hn_front', 'hn_search'],
-  },
-  {
-    id: 'arxiv',
-    title: 'arXiv',
-    icon: 'note',
-    about: 'arXiv listings, read as feeds, like https://rss.arxiv.org/rss/cs.LG.',
-    sections: [],
-    sources: isArxiv,
-    kinds: ['rss'],
-  },
-  {
-    id: 'hf',
-    title: 'Hugging Face',
-    icon: 'star',
-    about: "Hugging Face's daily papers.",
-    sections: [{ title: 'Hugging Face papers', keys: prefix('hf') }],
-    sources: (s) => s.kind === 'hf_papers',
-    kinds: ['hf_papers'],
-  },
-  {
-    id: 'rss',
-    title: 'Blogs',
-    icon: 'link',
-    about: 'Any RSS or Atom feed: blogs, newsletters, release notes.',
-    sections: [],
-    sources: (s) => s.kind === 'rss' && !isArxiv(s) && !isYoutubeFeed(s),
-    kinds: ['rss'],
-  },
-  {
-    id: 'youtube',
-    title: 'YouTube',
-    icon: 'camera',
-    about: "Searches for what you type in, and channels' upload feeds.",
-    sections: [{ title: 'YouTube', keys: prefix('youtube') }],
-    sources: (s) => s.kind === 'youtube_search' || isYoutubeFeed(s),
-    kinds: ['youtube_search', 'rss'],
+    id: 'readers',
+    title: 'Readers',
+    icon: 'layers',
+    about: 'How kite talks to the sites it pulls from: their addresses, keys and limits. Add and change sources on the Sources page.',
+    sections: [
+      { title: 'Hacker News', keys: (k) => prefix('hn')(k) || k === 'noise.hn_min_points' },
+      { title: 'Hugging Face papers', keys: prefix('hf') },
+      { title: 'YouTube', keys: prefix('youtube') },
+    ],
   },
 ];
 
-export const PAGES = [...GENERAL, ...SOURCE_PAGES];
+/** Settings pages that were once one per kind of source. */
+const OLD: Record<string, string> = { hn: 'readers', arxiv: 'readers', hf: 'readers', rss: 'readers', youtube: 'readers' };
+
+export const PAGES = GENERAL;
 
 export function pageById(id: string | undefined): SettingsPage | undefined {
-  return PAGES.find((p) => p.id === id);
+  return PAGES.find((p) => p.id === (OLD[id ?? ''] ?? id));
 }
 
 /** A page's settings under its headings; empty headings are left out. */

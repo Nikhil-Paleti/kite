@@ -1,7 +1,7 @@
 <script lang="ts">
-  // Settings, a page at a time: kite's own, analysis and ideas, then
-  // one page per kind of source with its settings and its sources. Changes
-  // on any page are saved together, all or nothing.
+  // Settings, a page at a time: kite's own, analysis, ideas and the
+  // readers kite pulls sources with. Changes on any page are saved
+  // together, all or nothing.
   import { Accordion, Button, EmptyState, Icon, NavItem, NavSection, PageHeader, RelativeTime, SkeletonRows, Subhead, toast } from 'mica';
   import { MediaQuery } from 'svelte/reactivity';
   import { api, problem } from '../lib/api';
@@ -9,10 +9,9 @@
   import type { Router } from '../lib/router.svelte';
   import { href } from '../lib/route';
   import { isAdvanced, patchOf, type Draft } from '../lib/settings';
-  import { GENERAL, SOURCE_PAGES, pageById, sectionsOf, unplaced, type SettingsPage } from '../lib/settingsPages';
+  import { GENERAL, pageById, sectionsOf, unplaced, type SettingsPage } from '../lib/settingsPages';
   import type { JobRun, AnalysisStatus, Setting } from '../lib/types';
   import SettingField from './SettingField.svelte';
-  import SourceList from './SourceList.svelte';
 
   let { counts, router, section }: { counts: CountsStore; router: Router; section?: string } = $props();
 
@@ -176,7 +175,6 @@
     <nav class="side" aria-label="Settings pages">
       {#if phone.current}<PageHeader class="flush" title="Settings" />{/if}
       <NavSection title="Settings">{@render pages(GENERAL)}</NavSection>
-      <NavSection title="Sources">{@render pages(SOURCE_PAGES)}</NavSection>
     </nav>
   {/if}
 
@@ -253,9 +251,6 @@
         {/if}
       {/if}
 
-      {#if page.sources}
-        <SourceList {counts} only={page.sources} kinds={page.kinds} empty="Add one to start reading {page.title}." />
-      {/if}
     </div>
   {/if}
 </div>

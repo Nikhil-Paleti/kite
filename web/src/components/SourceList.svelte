@@ -1,10 +1,11 @@
 <script lang="ts">
-  // Sources kite reads, all of them or one kind's: how each last went, and
-  // ways to read one now, pause it, change it or add another.
-  import { Button, EmptyState, Icon, RelativeTime, SkeletonRows, Subhead, Switch, toast } from 'mica';
+  // Sources kite pulls, and agents fill: how often, how each last went, when
+  // the next pull is, and ways to pull one now, pause it, change it or add
+  // another.
+  import { Badge, Button, EmptyState, Icon, RelativeTime, SkeletonRows, Subhead, Switch, toast } from 'mica';
   import { api, problem } from '../lib/api';
   import type { CountsStore } from '../lib/counts.svelte';
-  import { kindName } from '../lib/sources';
+  import { everyWords, kindName } from '../lib/sources';
   import type { Source, SourcesList } from '../lib/types';
   import SourceDialog from './SourceDialog.svelte';
 
@@ -71,7 +72,7 @@
       });
       void counts.load();
     } catch (e) {
-      toast(`Couldn't read it: ${problem(e)}`, { tone: 'problem' });
+      toast(`Couldn't pull it: ${problem(e)}`, { tone: 'problem' });
     } finally {
       reading = null;
     }
@@ -117,7 +118,7 @@
           <div class="main">
             <button type="button" class="name" onclick={() => edit(s)}>{s.name === s.kind ? kindName(s.kind) : s.name}</button>
             <p class="meta">
-              {kindName(s.kind)} · for {feeds(s)} · every {s.every_minutes} min
+              {kindName(s.kind)} · for {feeds(s)} · {everyWords(s.every_minutes)}
             </p>
             <p class="status" class:bad={s.last.ok === false}>
               {#if s.last.at === null}
@@ -127,19 +128,27 @@
                 <RelativeTime value={s.last.at} />: {s.last.message || (s.last.ok ? 'read' : 'failed')}
                 {#if s.fails > 1}({s.fails} failures in a row){/if}
               {/if}
+              {#if s.late}<Badge color="warn" size="sm">Late</Badge>{/if}
             </p>
+            {#if s.enabled && s.kind !== 'agent'}
+              <p class="meta">Next pull <RelativeTime value={s.next_at} /></p>
+            {:else if s.enabled}
+              <p class="meta">An agent sends its items over MCP.</p>
+            {/if}
           </div>
           <div class="end">
-            <Button
-              variant="ghost"
-              size="sm"
-              label="Read now"
-              loading={reading === s.id}
-              disabled={!s.enabled}
-              onclick={() => void readNow(s)}
-            >
-              {#snippet icon()}<Icon name="refresh" size="sm" />{/snippet}
-            </Button>
+            {#if s.kind !== 'agent'}
+              <Button
+                variant="ghost"
+                size="sm"
+                label="Pull now"
+                loading={reading === s.id}
+                disabled={!s.enabled}
+                onclick={() => void readNow(s)}
+              >
+                {#snippet icon()}<Icon name="refresh" size="sm" />{/snippet}
+              </Button>
+            {/if}
             <Switch size="sm" checked={s.enabled} aria-label="Read {s.name}" onchange={(on) => void setEnabled(s, on)} />
           </div>
         </li>
@@ -159,7 +168,7 @@
     interests={counts.current?.interests ?? []}
     onsaved={(s) => {
       replace(s);
-      toast(editing ? 'Source saved' : 'Source added; kite reads it shortly');
+      toast(editing ? 'Source saved' : 'Source added; kite pulls it shortly');
     }}
     onremoved={(id) => {
       if (data) data.sources = data.sources.filter((x) => x.id !== id);

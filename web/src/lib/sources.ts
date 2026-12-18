@@ -15,6 +15,13 @@ export function kindName(kind: string): string {
   return KIND_NAMES[kind] ?? kind;
 }
 
+/** How often, in words: every 30 minutes, every hour, every 2 days. */
+export function everyWords(minutes: number): string {
+  const [n, unit] =
+    minutes % 1440 === 0 ? [minutes / 1440, 'day'] : minutes % 60 === 0 ? [minutes / 60, 'hour'] : [minutes, 'minute'];
+  return n === 1 ? `every ${unit}` : `every ${n} ${unit}s`;
+}
+
 /** What the form holds; every field is text or a switch, as typed. */
 export interface SourceForm {
   kind: string;

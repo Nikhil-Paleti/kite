@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PAGES, pageById, sectionsOf, unplaced } from './settingsPages';
-import type { Setting, Source } from './types';
+import type { Setting } from './types';
 
 // kite's settings as of this change, so a page losing one shows here.
 const KEYS = `ideas.week_days ideas.every_days
@@ -13,21 +13,6 @@ analysis.every_minutes analysis.batch_size analysis.daily_items analysis.lease_m
 
 const settings: Setting[] = KEYS.map((key) => ({ key, about: '', kind: 'text', value: '', default: '' }));
 
-const source = (kind: string, url = ''): Source => ({
-  id: 1,
-  kind,
-  name: kind,
-  config: url ? { url } : {},
-  all_interests: true,
-  interests: [],
-  every_minutes: 60,
-  enabled: true,
-  next_at: 0,
-  fails: 0,
-    late: false,
-  last: { at: null, ok: null, message: '' },
-});
-
 describe('settings pages', () => {
   it('shows every setting on exactly one page', () => {
     for (const key of KEYS) {
@@ -38,19 +23,16 @@ describe('settings pages', () => {
     expect(unplaced([{ key: 'zz.new', about: '', kind: 'bool', value: false, default: false }])).toHaveLength(1);
   });
 
-  it('puts Hacker News points on the Hacker News page', () => {
-    const hn = sectionsOf(pageById('hn')!, settings).flatMap((g) => g.settings.map((s) => s.key));
-    expect(hn).toContain('noise.hn_min_points');
+  it('puts the readers together, Hacker News points too', () => {
+    const readers = sectionsOf(pageById('readers')!, settings).flatMap((g) => g.settings.map((s) => s.key));
+    expect(readers).toContain('noise.hn_min_points');
+    expect(readers).toContain('youtube.api_key');
+    expect(readers).toContain('hf.api_url');
   });
 
-  it('gives each source one page by kind and address', () => {
-    const pageOf = (s: Source) => PAGES.filter((p) => p.sources?.(s)).map((p) => p.id);
-    expect(pageOf(source('hn_search'))).toEqual(['hn']);
-    expect(pageOf(source('rss', 'https://rss.arxiv.org/rss/cs.LG'))).toEqual(['arxiv']);
-    expect(pageOf(source('rss', 'https://www.youtube.com/feeds/videos.xml?channel_id=x'))).toEqual(['youtube']);
-    expect(pageOf(source('rss', 'https://blog.example.com/feed.xml'))).toEqual(['rss']);
-    expect(pageOf(source('rss', 'https://notarxiv.org.example/feed'))).toEqual(['rss']);
-    expect(pageOf(source('hf_papers'))).toEqual(['hf']);
-    expect(pageOf(source('youtube_search'))).toEqual(['youtube']);
+  it('sends the old per-source pages to Readers', () => {
+    expect(pageById('hn')?.id).toBe('readers');
+    expect(pageById('youtube')?.id).toBe('readers');
+    expect(pageById('nope')).toBeUndefined();
   });
 });
