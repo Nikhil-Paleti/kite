@@ -100,7 +100,7 @@
 </script>
 
 <section class="sources">
-  <Subhead {title}>
+  <Subhead class="sources-head" {title}>
     {#snippet actions()}
       <Button size="sm" onclick={() => (dialog = true)} disabled={!data}>
         {#snippet icon()}<Icon name="plus" size="sm" />{/snippet}
@@ -179,6 +179,12 @@
 {/if}
 
 <style>
+  /* On a phone the page has no side margin, so the header keeps the rows'. */
+  @media (max-width: 760px) {
+    :global(.sources-head) {
+      padding-inline: var(--mica-space-4);
+    }
+  }
   .list {
     list-style: none;
     margin: 0;
