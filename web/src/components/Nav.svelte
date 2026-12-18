@@ -53,7 +53,7 @@
         label={f.label}
         href={href(f.route)}
         onclick={go(f.route)}
-        active={same(router.route, f.route)}
+        active={same(router.route, f.route) || (f.route.page === 'sources' && router.route.page === 'source')}
         count={count(f.route)}
       >
         {#snippet icon()}<Icon name={f.icon} />{/snippet}

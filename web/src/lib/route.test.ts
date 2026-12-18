@@ -12,6 +12,7 @@ describe('routes', () => {
       { page: 'ideas' },
       { page: 'interests' },
       { page: 'sources' },
+      { page: 'source', id: 12 },
       { page: 'settings' },
       { page: 'settings', section: 'youtube' },
     ];
@@ -28,5 +29,7 @@ describe('routes', () => {
     expect(parse('/nope')).toEqual({ page: 'feed', view: 'today' });
     expect(parse('/i/%E0%A4%A')).toEqual({ page: 'feed', view: 'today' });
     expect(parse('/i/a/b')).toEqual({ page: 'feed', view: 'today' });
+    expect(parse('/sources/x')).toEqual({ page: 'feed', view: 'today' });
+    expect(parse('/sources/0')).toEqual({ page: 'feed', view: 'today' });
   });
 });

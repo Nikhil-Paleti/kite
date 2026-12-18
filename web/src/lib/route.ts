@@ -10,6 +10,7 @@ export type Route =
   | { page: 'ideas' }
   | { page: 'interests' }
   | { page: 'sources' }
+  | { page: 'source'; id: number }
   | { page: 'settings'; section?: string };
 
 const FEEDS: Record<string, Exclude<View, 'interest'>> = {
@@ -41,6 +42,8 @@ export function parse(path: string): Route {
       return { page: 'feed', view: 'today' };
     }
   }
+  const source = /^\/sources\/([1-9]\d{0,15})$/.exec(path)?.[1];
+  if (source) return { page: 'source', id: Number(source) };
   const section = /^\/settings\/([a-z]+)$/.exec(path)?.[1];
   if (section) return { page: 'settings', section };
   const page = PAGES.find((p) => path === `/${p}`);
@@ -50,6 +53,7 @@ export function parse(path: string): Route {
 /** The address of a screen. */
 export function href(route: Route): string {
   if (route.page === 'settings' && route.section) return `/settings/${route.section}`;
+  if (route.page === 'source') return `/sources/${route.id}`;
   if (route.page !== 'feed') return `/${route.page}`;
   if (route.view === 'interest') return `/i/${encodeURIComponent(route.interest)}`;
   return route.view === 'today' ? '/' : `/${route.view}`;

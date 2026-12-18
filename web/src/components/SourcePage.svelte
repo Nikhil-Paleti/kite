@@ -1,0 +1,259 @@
+<script lang="ts">
+  // One source: change its name, what it reads, how often and which
+  // interests it feeds; switch it on or off, pull it now, see how the last
+  // pull went and what it found lately, or delete it.
+  import { Badge, Button, EmptyState, Icon, PageHeader, RelativeTime, SkeletonRows, Subhead, Switch, toast } from 'mica';
+  import { api, problem } from '../lib/api';
+  import type { CountsStore } from '../lib/counts.svelte';
+  import type { Router } from '../lib/router.svelte';
+  import { href } from '../lib/route';
+  import { bodyOf, everyWords, formOf, kindName, type SourceForm } from '../lib/sources';
+  import type { Interest, Item, Source, SourceKind } from '../lib/types';
+  import ItemRow from './ItemRow.svelte';
+  import SourceFields from './SourceFields.svelte';
+
+  let { id, counts, router }: { id: number; counts: CountsStore; router: Router } = $props();
+
+  const RECENT = 10;
+  let source = $state<Source | null>(null);
+  let kind = $state<SourceKind | undefined>(undefined);
+  let interests = $state<Interest[]>([]);
+  let recent = $state<Item[]>([]);
+  let form = $state<SourceForm | null>(null);
+  let error = $state<string | null>(null);
+  let missing = $state(false);
+  let formError = $state<string | null>(null);
+  let saving = $state(false);
+  let pulling = $state(false);
+  let confirming = $state(false);
+
+  const agent = $derived(source?.kind === 'agent');
+  const back = { page: 'sources' } as const;
+
+  async function load(at: number) {
+    error = null;
+    missing = false;
+    try {
+      const [list, mine] = await Promise.all([api.sources(), api.interests().catch(() => ({ interests: [] }))]);
+      if (at !== id) return;
+      const s = list.sources.find((x) => x.id === at);
+      if (!s) {
+        missing = true;
+        return;
+      }
+      kind = list.kinds.find((k) => k.kind === s.kind);
+      interests = mine.interests;
+      show(s);
+      void items(at);
+    } catch (e) {
+      if (at === id) error = problem(e);
+    }
+  }
+
+  async function items(at: number) {
+    // Optional: the page works without them.
+    api.feed({ view: 'all', source: at, limit: RECENT }).then(
+      (found) => at === id && (recent = found),
+      () => (recent = []),
+    );
+  }
+
+  function show(s: Source) {
+    source = s;
+    form = formOf(s, kind);
+    formError = null;
+    confirming = false;
+  }
+
+  async function save(e: SubmitEvent) {
+    e.preventDefault();
+    if (!source || !form) return;
+    const out = bodyOf(form, false);
+    if ('problem' in out) {
+      formError = out.problem;
+      return;
+    }
+    saving = true;
+    formError = null;
+    try {
+      show(await api.changeSource(source.id, out.body));
+      toast('Source saved');
+    } catch (err) {
+      formError = problem(err);
+    } finally {
+      saving = false;
+    }
+  }
+
+  async function setEnabled(on: boolean) {
+    if (!source) return;
+    try {
+      show(await api.changeSource(source.id, { enabled: on }));
+    } catch (e) {
+      toast(`Couldn't change it: ${problem(e)}`, { tone: 'problem' });
+    }
+  }
+
+  async function pull() {
+    if (!source) return;
+    pulling = true;
+    try {
+      const after = await api.runSource(source.id);
+      show(after);
+      void items(after.id);
+      void counts.load();
+      toast(after.last.ok ? after.last.message : `It failed: ${after.last.message}`, {
+        tone: after.last.ok ? 'normal' : 'problem',
+      });
+    } catch (e) {
+      toast(`Couldn't pull it: ${problem(e)}`, { tone: 'problem' });
+    } finally {
+      pulling = false;
+    }
+  }
+
+  async function remove() {
+    if (!source) return;
+    if (!confirming) {
+      confirming = true;
+      return;
+    }
+    try {
+      await api.removeSource(source.id);
+      toast('Source deleted; its items stay');
+      router.go(back);
+    } catch (e) {
+      toast(`Couldn't delete it: ${problem(e)}`, { tone: 'problem' });
+    }
+  }
+
+  $effect(() => {
+    source = null;
+    form = null;
+    recent = [];
+    void load(id);
+  });
+</script>
+
+<div class="page">
+  <Button variant="ghost" size="sm" href={href(back)} onclick={router.link(back)}>
+    {#snippet icon()}<Icon name="sidebar" size="sm" />{/snippet}
+    Sources
+  </Button>
+
+  {#if missing}
+    <EmptyState title="No such source" description="It may have been deleted." />
+  {:else if error}
+    <EmptyState title="Couldn't load this source" description={error}>
+      {#snippet action()}<Button onclick={() => void load(id)}>Try again</Button>{/snippet}
+    </EmptyState>
+  {:else if !source || !form}
+    <SkeletonRows count={5} description />
+  {:else}
+    <PageHeader class="flush" title={source.name === source.kind ? kindName(source.kind) : source.name} description={kind?.about}>
+      {#snippet actions()}
+        {#if !agent}
+          <Button loading={pulling} disabled={!source?.enabled} onclick={() => void pull()}>
+            {#snippet icon()}<Icon name="refresh" size="sm" />{/snippet}
+            Pull now
+          </Button>
+        {/if}
+        <Switch checked={source?.enabled ?? false} onchange={(on) => void setEnabled(on)}>On</Switch>
+      {/snippet}
+    </PageHeader>
+
+    <section class="status" aria-label="How it's going">
+      <p>
+        {kindName(source.kind)} · {everyWords(source.every_minutes)}
+        {#if source.late}<Badge color="warn" size="sm">Late</Badge>{/if}
+      </p>
+      <p class:bad={source.last.ok === false}>
+        {#if source.last.at === null}
+          {agent ? 'Nothing delivered yet.' : 'Not pulled yet.'}
+        {:else}
+          <Icon name={source.last.ok ? 'check' : 'close'} size="sm" />
+          {agent ? 'Last delivery' : 'Last pull'}: {source.last.message || (source.last.ok ? 'done' : 'failed')} ·
+          <RelativeTime value={source.last.at} />
+          {#if source.fails > 1}({source.fails} failures in a row){/if}
+        {/if}
+      </p>
+      {#if source.enabled && !agent}
+        <p>Next pull <RelativeTime value={source.next_at} /></p>
+      {:else if agent}
+        <p>An agent sends this source's items over MCP with add_items, using source {source.id}.</p>
+      {/if}
+    </section>
+
+    <form onsubmit={save}>
+      <SourceFields bind:form {kind} {interests} />
+      {#if formError}<p class="error" role="alert">{formError}</p>{/if}
+      <div class="buttons">
+        <Button variant="danger" onclick={() => void remove()}>
+          {confirming ? 'Delete it (items stay)' : 'Delete'}
+        </Button>
+        <span class="gap"></span>
+        <Button onclick={() => source && show(source)}>Undo changes</Button>
+        <Button variant="primary" type="submit" loading={saving}>Save</Button>
+      </div>
+    </form>
+
+    <Subhead title="Found lately" count={recent.length || undefined} />
+    {#if recent.length === 0}
+      <p class="hint">Nothing yet.</p>
+    {:else}
+      <div class="list">
+        {#each recent as item (item.id)}
+          <ItemRow {item} />
+        {/each}
+      </div>
+    {/if}
+  {/if}
+</div>
+
+<style>
+  .page {
+    max-width: var(--feed-width);
+    margin: 0 auto;
+    padding: var(--mica-space-4);
+    display: flex;
+    flex-direction: column;
+    gap: var(--mica-space-4);
+    align-items: stretch;
+  }
+  .page > :global(:first-child) {
+    align-self: flex-start;
+  }
+  .status p,
+  .hint {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--mica-space-1);
+    margin: 0;
+    color: var(--mica-text-2);
+    font: var(--mica-type-small);
+  }
+  .bad {
+    color: var(--mica-danger-text) !important;
+  }
+  .error {
+    margin: var(--mica-space-2) 0 0;
+    color: var(--mica-danger-text);
+  }
+  .buttons {
+    display: flex;
+    gap: var(--mica-space-2);
+    margin-top: var(--mica-space-4);
+  }
+  .gap {
+    flex: 1;
+  }
+  .list {
+    border-top: 1px solid var(--mica-line);
+  }
+  @media (max-width: 760px) {
+    .page {
+      padding: var(--mica-space-2) var(--mica-space-3);
+    }
+  }
+</style>

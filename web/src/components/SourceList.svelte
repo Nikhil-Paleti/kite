@@ -6,7 +6,7 @@
   import { api, problem } from '../lib/api';
   import type { CountsStore } from '../lib/counts.svelte';
   import { everyWords, kindName } from '../lib/sources';
-  import type { Source, SourcesList } from '../lib/types';
+  import type { Interest, Source, SourcesList } from '../lib/types';
   import SourceDialog from './SourceDialog.svelte';
 
   let {
@@ -14,7 +14,9 @@
     title = 'Sources',
     only,
     kinds: allowed,
-    empty = 'Add a feed, Hacker News, Hugging Face papers or a YouTube search.',
+    empty = 'Add a feed, Hacker News, Hugging Face papers, a YouTube search or an agent.',
+    href,
+    onopen,
   }: {
     counts: CountsStore;
     title?: string;
@@ -24,14 +26,17 @@
     kinds?: string[];
     /** What to say when there are none. */
     empty?: string;
+    /** A source's own page, and how to go there. */
+    href: (s: Source) => string;
+    onopen: (s: Source, e: MouseEvent) => void;
   } = $props();
 
 
 
   let data = $state<SourcesList | null>(null);
   let error = $state<string | null>(null);
-  let editing = $state<Source | null>(null);
   let dialog = $state(false);
+  let interests = $state<Interest[]>([]);
   let reading = $state<number | null>(null);
 
   const shown = $derived(data ? (only ? data.sources.filter(only) : data.sources) : []);
@@ -46,6 +51,11 @@
     } catch (e) {
       error = problem(e);
     }
+    // The form can do without them; it says so.
+    api.interests().then(
+      (list) => (interests = list.interests),
+      () => (interests = []),
+    );
   }
   void load();
 
@@ -87,16 +97,12 @@
     }
   }
 
-  function edit(s: Source | null) {
-    editing = s;
-    dialog = true;
-  }
 </script>
 
 <section class="sources">
   <Subhead {title}>
     {#snippet actions()}
-      <Button size="sm" onclick={() => edit(null)} disabled={!data}>
+      <Button size="sm" onclick={() => (dialog = true)} disabled={!data}>
         {#snippet icon()}<Icon name="plus" size="sm" />{/snippet}
         Add source
       </Button>
@@ -116,7 +122,7 @@
       {#each shown as s (s.id)}
         <li class="source" class:off={!s.enabled}>
           <div class="main">
-            <button type="button" class="name" onclick={() => edit(s)}>{s.name === s.kind ? kindName(s.kind) : s.name}</button>
+            <a class="name" href={href(s)} onclick={(e) => onopen(s, e)}>{s.name === s.kind ? kindName(s.kind) : s.name}</a>
             <p class="meta">
               {kindName(s.kind)} · for {feeds(s)} · {everyWords(s.every_minutes)}
             </p>
@@ -125,7 +131,7 @@
                 Not read yet
               {:else}
                 <Icon name={s.last.ok ? 'check' : 'close'} size="sm" />
-                <RelativeTime value={s.last.at} />: {s.last.message || (s.last.ok ? 'read' : 'failed')}
+                {s.last.message || (s.last.ok ? 'read' : 'failed')} · <RelativeTime value={s.last.at} />
                 {#if s.fails > 1}({s.fails} failures in a row){/if}
               {/if}
               {#if s.late}<Badge color="warn" size="sm">Late</Badge>{/if}
@@ -163,16 +169,11 @@
 {#if data}
   <SourceDialog
     bind:open={dialog}
-    source={editing}
     {kinds}
-    interests={counts.current?.interests ?? []}
+    {interests}
     onsaved={(s) => {
       replace(s);
-      toast(editing ? 'Source saved' : 'Source added; kite pulls it shortly');
-    }}
-    onremoved={(id) => {
-      if (data) data.sources = data.sources.filter((x) => x.id !== id);
-      toast('Source deleted; its items stay');
+      toast(s.kind === 'agent' ? 'Source added; an agent can send items to it now' : 'Source added; kite pulls it shortly');
     }}
   />
 {/if}
@@ -204,6 +205,9 @@
     font-weight: 600;
     color: var(--mica-text);
     text-align: start;
+  }
+  .name {
+    text-decoration: none;
   }
   .name:hover {
     text-decoration: underline;

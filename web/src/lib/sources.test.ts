@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blankForm, bodyOf, everyWords, formOf } from './sources';
+import { blankForm, bodyOf, everyWords, formOf, splitEvery } from './sources';
 import type { Source } from './types';
 
 const rss = { kind: 'rss', about: '', config: { url: "The feed's address." } };
@@ -15,40 +15,51 @@ describe('source form', () => {
         interests: [],
       },
     });
-    const g = { ...f, name: 'X', interest: 'ml', every: '90' };
+    const g = { ...f, name: 'X', all: false, interests: ['ml', 'rust'], every: '6', unit: 'hours' as const, enabled: false };
     expect(bodyOf(g, false)).toEqual({
       body: {
         name: 'X',
         config: { url: 'https://x.dev/feed' },
         all_interests: false,
-        interests: ['ml'],
-        every_minutes: 90,
+        interests: ['ml', 'rust'],
+        every_minutes: 360,
+        enabled: false,
       },
     });
+    expect(bodyOf({ ...f, every: '2', unit: 'days' }, true)).toMatchObject({ body: { every_minutes: 2880 } });
   });
 
-  it('refuses a how-often that is not whole minutes', () => {
+  it('refuses a schedule that is not whole, or no interest at all', () => {
     expect(bodyOf({ ...blankForm(rss), every: '1.5' }, true)).toEqual({
-      problem: 'How often takes a whole number of minutes.',
+      problem: 'How often takes a whole number.',
+    });
+    expect(bodyOf({ ...blankForm(rss), all: false }, true)).toEqual({
+      problem: 'Pick at least one interest, or feed them all.',
     });
   });
 
-  it('fills the form from a source', () => {
+  it('fills the form from a source, in the largest whole unit', () => {
     const s = {
-      kind: 'rss',
-      name: 'Blog',
-      config: { url: 'https://b/feed' },
-      all_interests: true,
-      interests: [],
-      every_minutes: 60,
+      kind: 'hn_search',
+      name: 'HN',
+      config: { queries: ['rust', 'cuda'] },
+      all_interests: false,
+      interests: ['ml'],
+      every_minutes: 1440,
+      enabled: true,
     } as unknown as Source;
-    expect(formOf(s, rss)).toEqual({
-      kind: 'rss',
-      name: 'Blog',
-      config: { url: 'https://b/feed' },
-      interest: '',
-      every: '60',
+    const hn = { kind: 'hn_search', about: '', config: { queries: 'One per line.' } };
+    expect(formOf(s, hn)).toEqual({
+      kind: 'hn_search',
+      name: 'HN',
+      config: { queries: 'rust\ncuda' },
+      all: false,
+      interests: ['ml'],
+      every: '1',
+      unit: 'days',
+      enabled: true,
     });
+    expect(splitEvery(90)).toEqual({ every: '90', unit: 'minutes' });
   });
 });
 
