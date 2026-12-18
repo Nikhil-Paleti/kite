@@ -62,22 +62,22 @@ Hugging Face daily papers, or a YouTube search for what you type in
 (needs `youtube.api_key`). The sidebar has a feed for each kind.
 Each source is for every interest or one, and reads on its own interval.
 
-On an interest's feed, **Watch terms** sets the words kite searches for
-and looks for in new items, like `speculative decoding`.
+## 6. Choose who analyzes
 
-## 6. Choose how items are scored
+Analysis scores each new item 0 to 10 for the interests it's filed under,
+with a summary and a reason. Either or both can do it; they share the work a
+batch at a time, so no item is done twice:
 
-`scoring.mode` in Settings:
+- kite itself, through any OpenAI-compatible API. Set
+  `analysis.endpoint_url`, `analysis.endpoint_key` and `analysis.model` to
+  whichever provider and model you like; how often it runs and how much it
+  spends a day are settings too.
+- an agent you schedule over MCP. Connect it to
+  `https://kite.example.com/mcp` with a read-write token and use the prompt
+  in [scheduled-run.md](scheduled-run.md), hourly.
 
-- `mcp` (the default): a scheduled agent scores items over MCP. Connect it
-  to `https://kite.example.com/mcp` with a read-write token and use the
-  prompt in [scheduled-run.md](scheduled-run.md), hourly.
-- `endpoint`: kite scores items itself through any OpenAI-compatible API.
-  Set `analysis.endpoint_url`, `analysis.endpoint_key` and `analysis.model`
-  to whichever provider and model you like; spend limits are settings too.
-- `off`: items show unscored, newest first.
-
-The Settings page shows how scoring last went and what's waiting.
+Until something analyzes, Today shows new items newest first. Settings,
+Analysis shows what's waiting and how the last run went.
 
 ## 7. Back up
 

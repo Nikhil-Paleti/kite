@@ -209,7 +209,7 @@ pub const ALL: &[Setting] = &[
         key: "scoring.mode",
         kind: Kind::Choice(&["off", "mcp", "endpoint"]),
         default: r#""mcp""#,
-        about: "Who makes ideas, and whether Today waits for analysis. mcp: an agent you schedule does it over kite's MCP server. endpoint: kite does it through the API set under analysis. off: nobody; Today shows items as they come.",
+        about: "Who makes ideas. mcp: an agent you schedule does it over kite's MCP server. endpoint: kite does it through the API set under analysis. off: nobody.",
     },
     Setting {
         key: "analysis.endpoint_url",

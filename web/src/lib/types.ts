@@ -33,6 +33,15 @@ export interface Item {
   interests: Filed[];
 }
 
+/** New items not analyzed yet, under Today, and why they wait. */
+export interface Waiting {
+  count: number;
+  items: Item[];
+  /** none: nothing analyzes; limit: today's analysis is used up; queued: next run takes them. */
+  why: 'none' | 'limit' | 'queued';
+  daily_items: number;
+}
+
 export interface InterestCount {
   id: string;
   name: string;

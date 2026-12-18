@@ -42,7 +42,7 @@
             {f.name}{#if f.score !== null}<b>{f.score}</b>{/if}
           </span>
         {/each}
-        {#if score === null}<span class="unscored">not scored yet</span>{/if}
+        {#if score === null}<span class="unscored">not analyzed yet</span>{/if}
       </p>
     {/if}
     {#if actions}<div class="actions">{@render actions()}</div>{/if}

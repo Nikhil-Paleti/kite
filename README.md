@@ -113,8 +113,13 @@ each takes a batch of waiting items that nobody else gets while it holds them
 shows how kite's own runs went; `POST /api/analysis/run` analyzes now, and
 `POST /api/items/{id}/analyze-again` sends one item back to the queue.
 
-`scoring.mode` still says who makes the week's ideas (`mcp` or `endpoint`)
-and, when `off`, has Today show items as they come. With `endpoint`, kite
+Today ranks what was analyzed. Under it, folded away, are new items not
+analyzed yet, with how many and why they wait: nothing analyzes, today's
+`analysis.daily_items` is used up, or the next run takes them. With nothing
+set up to analyze, that list opens and is the feed.
+
+`scoring.mode` still says who makes the week's ideas (`mcp` or `endpoint`).
+With `endpoint`, kite
 asks for up to `ideas.per_interest` ideas per interest every
 `ideas.every_days`; `POST /api/ideas/run` does it now.
 

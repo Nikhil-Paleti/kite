@@ -30,7 +30,7 @@ const LABELS: Record<string, string> = {
   'youtube.search_days': 'Search looks back',
   'items.text_chars': 'Text kept per item',
   'items.keep_days': 'Keep unsaved items for',
-  'scoring.mode': 'Who scores',
+  'scoring.mode': 'Who makes ideas',
   'analysis.endpoint_url': 'API address',
   'analysis.endpoint_key': 'API key',
   'analysis.model': 'Model',

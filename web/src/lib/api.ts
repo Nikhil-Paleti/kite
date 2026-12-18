@@ -17,6 +17,7 @@ import type {
   Source,
   SourcesList,
   View,
+  Waiting,
 } from './types';
 
 export class SignedOut extends Error {
@@ -88,6 +89,16 @@ export class Api {
     if (q.limit !== undefined) params.set('limit', String(q.limit));
     const body = await this.json<{ items: Item[] }>(`/api/feed?${params}`);
     return body.items;
+  }
+
+  /** Today: ranked items, then what waits to be analyzed. */
+  today(limit: number): Promise<{ items: Item[]; waiting: Waiting }> {
+    return this.json(`/api/feed?view=today&limit=${limit}`);
+  }
+
+  /** Clears an item's analysis so the next run analyzes it again. */
+  analyzeAgain(id: number): Promise<Item> {
+    return this.json(`/api/items/${id}/analyze-again`, { method: 'POST' });
   }
 
   /** Marks an item read, saved, hidden or thumbed; returns it as it now stands. */

@@ -1,12 +1,13 @@
 <script lang="ts">
   // A feed: Today, one interest, a source, or what you saved. Pages of 30,
-  // older ones on "Show more".
-  import { Button, EmptyState, Icon, PageHeader, SkeletonRows, toast } from 'mica';
+  // older ones on "Show more". Today ranks what was analyzed, then folds
+  // away what's new and not analyzed yet.
+  import { Button, EmptyState, Icon, ListGroup, PageHeader, SkeletonRows, toast } from 'mica';
   import { api, problem } from '../lib/api';
   import { applyMark, belongs, undoOf, type Mark } from '../lib/marks';
   import type { CountsStore } from '../lib/counts.svelte';
   import type { Route } from '../lib/route';
-  import type { Item } from '../lib/types';
+  import type { Item, Waiting } from '../lib/types';
   import ItemActions from './ItemActions.svelte';
   import ItemRow from './ItemRow.svelte';
 
@@ -15,7 +16,7 @@
 
   const PAGE = 30;
   const TITLES: Record<string, [string, string]> = {
-    today: ['Today', 'The best of the last day, across your interests.'],
+    today: ['Today', 'The best of the last day, across your interests, ranked by analysis.'],
     saved: ['Saved', 'What you kept for later.'],
     all: ['All', 'Everything kite filed, newest first.'],
     hn: ['Hacker News', 'From the front page and your searches.'],
@@ -26,6 +27,8 @@
   };
 
   let items = $state<Item[]>([]);
+  let waiting = $state<Waiting | null>(null);
+  let folded = $state(true);
   let loading = $state(true);
   let more = $state(false);
   let error = $state<string | null>(null);
@@ -40,8 +43,19 @@
     loading = true;
     error = null;
     try {
+      if (r.view === 'today') {
+        // Today comes ranked by score, not by id, so it is one page.
+        const today = await api.today(PAGE);
+        if (r !== route) return;
+        items = today.items;
+        waiting = today.waiting;
+        // With nothing ranked, or nothing to rank them, the new items are the feed.
+        folded = today.items.length > 0 && today.waiting.why !== 'none';
+        more = false;
+        return;
+      }
+      waiting = null;
       const before = append ? items.at(-1)?.id : undefined;
-      // Today comes ranked by score, not by id, so it is one page.
       const page = await api.feed({
         view: r.view,
         interest: r.view === 'interest' ? r.interest : undefined,
@@ -50,7 +64,7 @@
       });
       if (r !== route) return;
       items = append ? [...items, ...page] : page;
-      more = r.view !== 'today' && page.length === PAGE;
+      more = page.length === PAGE;
     } catch (e) {
       if (r === route) error = problem(e);
     } finally {
@@ -58,29 +72,35 @@
     }
   }
 
+  /** The list an item shows in: the ranked feed or what waits. */
+  function listOf(item: Item): Item[] {
+    return waiting?.items.some((i) => i.id === item.id) ? waiting.items : items;
+  }
+
   /** Shows the mark at once, sends it, and puts the item back if kite says no. */
   async function act(item: Item, mark: Mark, words?: string) {
+    const list = listOf(item);
     const before = item;
-    const at = items.findIndex((i) => i.id === item.id);
+    const at = list.findIndex((i) => i.id === item.id);
     const after = applyMark(item, mark);
-    if (belongs(route.view, after)) items[at] = after;
-    else items.splice(at, 1);
+    if (belongs(route.view, after)) list[at] = after;
+    else list.splice(at, 1);
     try {
       const kept = await api.mark(item.id, mark);
-      const now = items.findIndex((i) => i.id === item.id);
-      if (now >= 0) items[now] = kept;
+      const now = list.findIndex((i) => i.id === item.id);
+      if (now >= 0) list[now] = kept;
       void counts.load();
-      if (words) toast(words, { action: { label: 'Undo', run: () => void undo(before, mark, at) } });
+      if (words) toast(words, { action: { label: 'Undo', run: () => void undo(list, before, mark, at) } });
     } catch (e) {
-      put(before, at);
+      put(list, before, at);
       toast(`Couldn't change that: ${problem(e)}`, { tone: 'problem' });
     }
   }
 
-  async function undo(before: Item, mark: Mark, at: number) {
+  async function undo(list: Item[], before: Item, mark: Mark, at: number) {
     try {
       const kept = await api.mark(before.id, undoOf(before, mark));
-      put(kept, at);
+      put(list, kept, at);
       void counts.load();
     } catch (e) {
       toast(`Couldn't undo that: ${problem(e)}`, { tone: 'problem' });
@@ -88,11 +108,36 @@
   }
 
   /** Puts an item back where it was, or replaces it if it's still there. */
-  function put(item: Item, at: number) {
-    const now = items.findIndex((i) => i.id === item.id);
-    if (now >= 0) items[now] = item;
-    else if (belongs(route.view, item)) items.splice(Math.min(at, items.length), 0, item);
+  function put(list: Item[], item: Item, at: number) {
+    const now = list.findIndex((i) => i.id === item.id);
+    if (now >= 0) list[now] = item;
+    else if (belongs(route.view, item)) list.splice(Math.min(at, list.length), 0, item);
   }
+
+  /** Sends a ranked item back to wait for the next analysis. */
+  async function again(item: Item) {
+    try {
+      const kept = await api.analyzeAgain(item.id);
+      items = items.filter((i) => i.id !== item.id);
+      if (waiting) {
+        waiting.items = [kept, ...waiting.items];
+        waiting.count += 1;
+      }
+      toast('It waits for the next analysis');
+    } catch (e) {
+      toast(`Couldn't send it back: ${problem(e)}`, { tone: 'problem' });
+    }
+  }
+
+  /** Why the new items wait, in a line. */
+  const note = $derived.by(() => {
+    if (!waiting) return '';
+    if (waiting.why === 'none')
+      return 'Nothing analyzes yet, so these show newest first. Set up an API under Settings, Analysis, or let an agent analyze over MCP.';
+    if (waiting.why === 'limit')
+      return `Today's analysis limit of ${waiting.daily_items} items is used up; these wait for tomorrow.`;
+    return 'The next analysis takes these.';
+  });
 
   $effect(() => {
     void route;
@@ -116,11 +161,11 @@
     </EmptyState>
   {:else if loading && items.length === 0}
     <SkeletonRows count={6} leading="media" description />
-  {:else if items.length === 0}
+  {:else if items.length === 0 && !waiting?.count}
     <EmptyState
       title="Nothing here yet"
       description={route.view === 'today'
-        ? 'Items show up here once kite has read your sources and scored them.'
+        ? 'Items show up here once kite has read your sources and analyzed them.'
         : 'New items show up here as kite reads your sources.'}
     >
       {#snippet icon()}<Icon name="inbox" size="lg" />{/snippet}
@@ -130,11 +175,32 @@
       {#each items as item (item.id)}
         <ItemRow {item} onopen={() => !item.read && void act(item, { read: true })}>
           {#snippet actions()}
-            <ItemActions {item} onmark={(mark, words) => void act(item, mark, words)} />
+            <ItemActions
+              {item}
+              onmark={(mark, words) => void act(item, mark, words)}
+              onagain={route.view === 'today' ? () => void again(item) : undefined}
+            />
           {/snippet}
         </ItemRow>
       {/each}
     </div>
+    {#if waiting && waiting.count > 0}
+      <ListGroup title="New, not analyzed yet" count={waiting.count} bind:collapsed={folded}>
+        <p class="note">{note}</p>
+        <div class="list">
+          {#each waiting.items as item (item.id)}
+            <ItemRow {item} onopen={() => !item.read && void act(item, { read: true })}>
+              {#snippet actions()}
+                <ItemActions {item} onmark={(mark, words) => void act(item, mark, words)} />
+              {/snippet}
+            </ItemRow>
+          {/each}
+        </div>
+        {#if waiting.count > waiting.items.length}
+          <p class="note">The newest {waiting.items.length} of {waiting.count}. All has the rest.</p>
+        {/if}
+      </ListGroup>
+    {/if}
     {#if more}
       <div class="more">
         <Button loading={loading} onclick={() => void load(true)}>Show more</Button>
@@ -151,6 +217,11 @@
   }
   .list {
     border-top: 1px solid var(--mica-line);
+  }
+  .note {
+    margin: var(--mica-space-2) 0;
+    color: var(--mica-text-2);
+    font: var(--mica-type-small);
   }
   .more {
     display: flex;

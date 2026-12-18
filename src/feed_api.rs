@@ -51,54 +51,93 @@ pub fn rank_weights(c: &Connection) -> rusqlite::Result<HashMap<String, f64>> {
 /// Today: items found in the last `feed.today_hours` that scored at least
 /// `feed.min_score` under an interest that's on, best first, where an
 /// item's score under each interest is weighed by that interest's rank
-/// (`feed.rank_weight_percent`). With scoring off, everything filed under
-/// an interest that's on, newest first.
+/// (`feed.rank_weight_percent`). Items not analyzed yet are in [`waiting`].
 pub fn today(c: &Connection, limit: i64) -> rusqlite::Result<Vec<Value>> {
     let hours = settings::int(c, "feed.today_hours")?;
     let min = settings::int(c, "feed.min_score")? as f64;
-    let off = settings::text(c, "scoring.mode")? == "off";
     let since = now_ms() - hours * 3_600_000;
-    let on = "JOIN interests n ON n.id = x.interest_id AND n.enabled = 1 AND n.gone = 0";
-    let ids: Vec<i64> = if off {
-        c.prepare(&format!(
-            "SELECT DISTINCT i.id FROM items i JOIN item_interests x ON x.item_id = i.id {on}
-             WHERE i.hidden_at IS NULL AND i.found_at >= ?1
-             ORDER BY i.id DESC LIMIT ?2"
-        ))?
-        .query_map(params![since, limit], |r| r.get(0))?
-        .collect::<Result<_, _>>()?
-    } else {
-        let weights = rank_weights(c)?;
-        let mut best: HashMap<i64, f64> = HashMap::new();
-        let mut rows = c.prepare(&format!(
-            "SELECT i.id, x.interest_id, x.score FROM items i
-             JOIN item_interests x ON x.item_id = i.id {on}
-             WHERE i.hidden_at IS NULL AND i.found_at >= ?1 AND x.score >= ?2"
-        ))?;
-        let found = rows.query_map(params![since, min], |r| {
-            Ok((
-                r.get::<_, i64>(0)?,
-                r.get::<_, String>(1)?,
-                r.get::<_, f64>(2)?,
-            ))
-        })?;
-        for row in found {
-            let (id, interest, score) = row?;
-            let weighed = score * weights.get(&interest).copied().unwrap_or(1.0);
-            let at = best.entry(id).or_insert(weighed);
-            *at = at.max(weighed);
-        }
-        let mut ranked: Vec<(i64, f64)> = best.into_iter().collect();
-        ranked.sort_by(|a, b| b.1.total_cmp(&a.1).then(b.0.cmp(&a.0)));
-        ranked
-            .into_iter()
-            .take(limit.max(0) as usize)
-            .map(|(id, _)| id)
-            .collect()
-    };
-    ids.into_iter()
-        .filter_map(|id| items::get(c, id).transpose())
+    let weights = rank_weights(c)?;
+    let mut best: HashMap<i64, f64> = HashMap::new();
+    let mut rows = c.prepare(&format!(
+        "SELECT i.id, x.interest_id, x.score FROM items i
+         JOIN item_interests x ON x.item_id = i.id {ON}
+         WHERE i.hidden_at IS NULL AND i.found_at >= ?1 AND x.score >= ?2"
+    ))?;
+    let found = rows.query_map(params![since, min], |r| {
+        Ok((
+            r.get::<_, i64>(0)?,
+            r.get::<_, String>(1)?,
+            r.get::<_, f64>(2)?,
+        ))
+    })?;
+    for row in found {
+        let (id, interest, score) = row?;
+        let weighed = score * weights.get(&interest).copied().unwrap_or(1.0);
+        let at = best.entry(id).or_insert(weighed);
+        *at = at.max(weighed);
+    }
+    let mut ranked: Vec<(i64, f64)> = best.into_iter().collect();
+    ranked.sort_by(|a, b| b.1.total_cmp(&a.1).then(b.0.cmp(&a.0)));
+    ranked
+        .into_iter()
+        .take(limit.max(0) as usize)
+        .filter_map(|(id, _)| items::get(c, id).transpose())
         .collect()
+}
+
+/// Only rows under interests that are on.
+const ON: &str = "JOIN interests n ON n.id = x.interest_id AND n.enabled = 1 AND n.gone = 0";
+
+/// Items filed under an interest that's on and not analyzed under any
+/// interest yet, newest first: how many there are, the newest `limit`, and
+/// why they wait. `why` is `none` when nothing analyzes (no API set and
+/// nothing analyzed in the last day), `limit` when the API used up today's
+/// `analysis.daily_items`, and `queued` otherwise.
+pub fn waiting(c: &Connection, limit: i64) -> rusqlite::Result<Value> {
+    let not_analyzed = "i.hidden_at IS NULL AND NOT EXISTS (
+        SELECT 1 FROM item_interests y WHERE y.item_id = i.id AND y.score IS NOT NULL)";
+    let count: i64 = c.query_row(
+        &format!(
+            "SELECT count(DISTINCT i.id) FROM items i JOIN item_interests x ON x.item_id = i.id {ON}
+             WHERE {not_analyzed}"
+        ),
+        [],
+        |r| r.get(0),
+    )?;
+    let ids: Vec<i64> = c
+        .prepare(&format!(
+            "SELECT DISTINCT i.id FROM items i JOIN item_interests x ON x.item_id = i.id {ON}
+             WHERE {not_analyzed} ORDER BY i.id DESC LIMIT ?1"
+        ))?
+        .query_map([limit], |r| r.get(0))?
+        .collect::<Result<_, _>>()?;
+    let found: Vec<Value> = ids
+        .into_iter()
+        .filter_map(|id| items::get(c, id).transpose())
+        .collect::<Result<_, _>>()?;
+    let api = crate::analyzer::status(c)?;
+    let lately: bool = c.query_row(
+        "SELECT EXISTS (SELECT 1 FROM item_interests WHERE scored_at >= ?1)",
+        [now_ms() - 86_400_000],
+        |r| r.get(0),
+    )?;
+    let why = if api["ready"] == true {
+        if api["items_today"].as_i64() >= api["daily_items"].as_i64() {
+            "limit"
+        } else {
+            "queued"
+        }
+    } else if lately {
+        "queued"
+    } else {
+        "none"
+    };
+    Ok(json!({
+        "count": count,
+        "items": found,
+        "why": why,
+        "daily_items": api["daily_items"],
+    }))
 }
 
 pub fn view(c: &Connection, q: &FeedQuery) -> Result<Vec<Value>, String> {
@@ -184,12 +223,25 @@ pub fn routes() -> Router<AppState> {
 }
 
 async fn feed(State(state): State<AppState>, Query(q): Query<FeedQuery>) -> ApiResult<Json<Value>> {
-    let found = state
+    let today = q.view.as_deref().unwrap_or("today") == "today";
+    let limit = q.limit.unwrap_or(50).clamp(1, 200);
+    let (found, waiting) = state
         .db
-        .call(move |c| Ok(view(c, &q)))
-        .await?
-        .map_err(ApiError::BadRequest)?;
-    Ok(Json(json!({ "items": found })))
+        .call(move |c| {
+            let found = view(c, &q);
+            let waiting = if today {
+                Some(waiting(c, limit)?)
+            } else {
+                None
+            };
+            Ok((found, waiting))
+        })
+        .await?;
+    let mut body = json!({ "items": found.map_err(ApiError::BadRequest)? });
+    if let Some(w) = waiting {
+        body["waiting"] = w;
+    }
+    Ok(Json(body))
 }
 
 async fn feed_counts(State(state): State<AppState>) -> ApiResult<Json<Value>> {
@@ -344,17 +396,39 @@ mod tests {
         );
         let (status, _) = app.request(Method::GET, "/api/feed?view=nope", None).await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
-        app.request(
-            Method::PATCH,
-            "/api/settings",
-            Some(json!({"scoring.mode": "off"})),
-        )
-        .await;
+    }
+
+    #[tokio::test]
+    async fn today_lists_what_waits_to_be_analyzed() {
+        let app = app().await;
+        let (_, body) = app.request(Method::GET, "/api/feed", None).await;
+        assert_eq!(body["waiting"]["count"], 1);
+        assert_eq!(body["waiting"]["items"][0]["id"], 5);
         assert_eq!(
-            ids(&app, "").await,
-            [5, 3, 2, 1],
-            "scoring off: everything recent"
+            body["waiting"]["why"], "none",
+            "no API and nothing analyzed lately"
         );
+        let (status, _) = app
+            .request(
+                Method::PATCH,
+                "/api/settings",
+                Some(json!({"analysis.endpoint_url": "https://llm.example/v1"})),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK);
+        let (_, body) = app.request(Method::GET, "/api/feed?view=today", None).await;
+        assert_eq!(body["waiting"]["why"], "queued");
+        app.state_db(|c| {
+            crate::quota::take(c, "analysis.items", 300, 300).unwrap();
+        })
+        .await;
+        let (_, body) = app.request(Method::GET, "/api/feed", None).await;
+        assert_eq!(
+            body["waiting"]["why"], "limit",
+            "today's analysis is used up"
+        );
+        let (_, body) = app.request(Method::GET, "/api/feed?view=all", None).await;
+        assert!(body.get("waiting").is_none(), "only Today says what waits");
     }
 
     #[tokio::test]

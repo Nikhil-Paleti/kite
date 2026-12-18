@@ -151,6 +151,11 @@ check(f"the agent source shows its last delivery: {after.get('last', {}).get('me
 err, out = mcp("tok-agent", "list_items", {"interest": ids["Rust"], "kinds": ["agent"], "state": "all"})
 check("the agent's item is filed under Rust", not err and [i["title"] for i in out["items"]] == ["axum v9 is out"], out)
 
+s, today = call("GET", f"{KITE}/api/feed?view=today", headers=ME)
+w = today.get("waiting", {})
+check(f"Today folds {w.get('count')} new items that wait, the next run takes them",
+      s == 200 and w["count"] > 0 and w["why"] == "queued" and w["items"], w)
+
 # The other way: kite scores through any OpenAI-compatible endpoint.
 s, b = call("PATCH", f"{KITE}/api/settings", {"scoring.mode": "endpoint", "analysis.endpoint_url": f"{W}/llm/v1",
                                               "analysis.endpoint_key": "llm-key", "analysis.model": "any-model"}, ME)
@@ -162,6 +167,7 @@ s, today = call("GET", f"{KITE}/api/feed?view=today", headers=ME)
 check(f"Today has {len(today['items'])} items that scored high enough", s == 200 and today["items"], today)
 top = today["items"][0]
 check("Today's items carry a summary", any(f.get("summary") for f in top["interests"]), top)
+check("nothing waits under Today", today["waiting"]["count"] == 0, today["waiting"])
 
 s, counts = call("GET", f"{KITE}/api/analysis", headers=ME)
 check("nothing waits to be analyzed", s == 200 and counts["waiting"] == 0 and counts["analyzed"] > 0, counts)
