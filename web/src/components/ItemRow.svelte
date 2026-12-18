@@ -1,6 +1,6 @@
 <script lang="ts">
   // One item in a feed: its picture, title, where it's from, when, how it
-  // scored, and the scorer's summary. The title opens the item's own page.
+  // scored, and its analysis's summary. The title opens the item's own page.
   import { MediaThumbnail, RelativeTime } from 'mica';
   import type { Snippet } from 'svelte';
   import { best, source, summary, thumbnail } from '../lib/format';

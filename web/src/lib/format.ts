@@ -1,4 +1,4 @@
-// Small words for an item's line: where it's from and how it scored.
+// Small words for an item's line: where it's from and how it scored in analysis.
 
 import type { Item } from './types';
 
@@ -22,14 +22,14 @@ export function source(item: Item): string {
   }
 }
 
-/** The best score any interest gave it, or null when none has scored it yet. */
+/** The best score any interest gave it, or null when it isn't analyzed yet. */
 export function best(item: Item): number | null {
   let top: number | null = null;
   for (const f of item.interests) if (f.score !== null && (top === null || f.score > top)) top = f.score;
   return top;
 }
 
-/** The first summary a scorer wrote, for the line under the title. */
+/** The first summary its analysis wrote, for the line under the title. */
 export function summary(item: Item): string {
   for (const f of item.interests) if (f.summary) return f.summary;
   return item.text;

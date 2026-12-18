@@ -1,6 +1,6 @@
 // What kite's API sends, as the app uses it. See the README's App API.
 
-/** One interest an item was filed under, with what the scorer said. */
+/** One interest an item was filed under, with what its analysis said. */
 export interface Filed {
   id: string;
   name: string;
@@ -135,7 +135,7 @@ export interface Interest {
   /** Where you ranked it, from 1: the top one counts most. */
   rank: number;
   why: string;
-  /** Whether kite fetches, scores and makes ideas for it. */
+  /** Whether items are analyzed for it, shown in Today and turned into ideas. */
   on: boolean;
 }
 

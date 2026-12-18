@@ -1,8 +1,8 @@
 <script lang="ts">
   // Your interests, as a list you rank. Drag a row by its handle (or press
   // Space on the handle, then ↑ or ↓) to move it: the top one counts most
-  // when kite scores items and orders Today. Switch one off and kite stops
-  // fetching, scoring and making ideas for it. A name opens its feed.
+  // when Today is ordered. Switch one off and items for it aren't analyzed,
+  // it leaves Today, and no ideas are made for it. A name opens its feed.
   import { tick } from 'svelte';
   import { Button, DragHandle, EmptyState, Icon, ListGroup, ListRow, PageHeader, SkeletonRows, Switch, toast } from 'mica';
   import { api, problem } from '../lib/api';
@@ -143,7 +143,7 @@
   <PageHeader
     class="flush"
     title="Interests"
-    description="Drag them into order. The top one counts most in Today."
+    description="Drag them into order. The top one counts most in Today. Analysis reads each one's why to judge what fits."
   >
     {#snippet actions()}
       <Button variant="primary" onclick={() => edit(null)} disabled={!list}>

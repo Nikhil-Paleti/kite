@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The buttons under an item: thumbs up and down (they teach the scorer
+  // The buttons under an item: thumbs up and down (they teach analysis
   // what you like), save for later, mark read, and hide. Saving and hiding
   // say so, with Undo, since they can move the item out of the feed. An
   // analyzed item can also be sent back for a second look.

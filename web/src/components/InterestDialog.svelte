@@ -1,6 +1,6 @@
 <script lang="ts">
   // Adding an interest, or changing or removing one. Each needs a name and
-  // why it matters: scoring and ideas read both. A new one goes last.
+  // why it matters: analysis and ideas read both. A new one goes last.
   import { Button, Dialog, TextField } from 'mica';
   import { api, problem } from '../lib/api';
   import type { Interest } from '../lib/types';
@@ -76,7 +76,7 @@
     <TextField label="Name" bind:value={name} placeholder="Like Bread baking" required />
     <TextField
       label="Why it matters"
-      description="Scoring and ideas read it to judge what fits you."
+      description="Analysis and ideas read it to judge what fits you."
       placeholder="Like I bake every weekend and want to get better at sourdough"
       multiline
       required
