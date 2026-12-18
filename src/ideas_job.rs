@@ -13,8 +13,8 @@ use serde_json::{Value, json};
 
 use crate::error::{ApiError, ApiResult};
 use crate::ideas::{self, NewIdea};
+use crate::jobs::{last as last_job, record as record_job};
 use crate::llm::Endpoint;
-use crate::scorer::{last_job, record_job};
 use crate::{AppState, now_ms, settings};
 
 const JOB: &str = "ideas";
@@ -226,8 +226,8 @@ mod tests {
 
         let (url, _) = fake_endpoint(answer).await;
         let settings = json!({
-            "scoring.mode": "endpoint", "scoring.endpoint_url": url, "scoring.endpoint_key": "k-1",
-            "scoring.model": "m", "ideas.per_interest": 1,
+            "scoring.mode": "endpoint", "analysis.endpoint_url": url, "analysis.endpoint_key": "k-1",
+            "analysis.model": "m", "ideas.per_interest": 1,
         });
         app.request(Method::PATCH, "/api/settings", Some(settings))
             .await;

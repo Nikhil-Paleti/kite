@@ -29,6 +29,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/012_sources_feed_interests.sql"),
     include_str!("../migrations/013_source_cursor.sql"),
     include_str!("../migrations/014_analysis_batches.sql"),
+    include_str!("../migrations/015_analysis_settings.sql"),
 ];
 
 /// Handle to the database, cheap to clone.
@@ -184,6 +185,34 @@ mod tests {
         assert_eq!(value(&c, "slate.ideas_space"), None);
         let c = with(r#"('slate.write_token', '"rw"', 2)"#);
         assert_eq!(value(&c, "slate.token").as_deref(), Some(r#""rw""#));
+    }
+
+    #[test]
+    fn scoring_settings_keep_their_values_as_analysis_settings() {
+        let mut c = Connection::open_in_memory().unwrap();
+        run_migrations(&mut c, &MIGRATIONS[..14]).unwrap();
+        c.execute_batch(
+            r#"INSERT INTO settings VALUES ('scoring.model', '"m"', 1),
+                   ('scoring.items_per_request', '5', 1), ('scoring.mode', '"mcp"', 1);"#,
+        )
+        .unwrap();
+        run_migrations(&mut c, &MIGRATIONS[..15]).unwrap();
+        let rows: Vec<(String, String)> = c
+            .prepare("SELECT key, value FROM settings ORDER BY key")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        let rows: Vec<(&str, &str)> = rows.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
+        assert_eq!(
+            rows,
+            [
+                ("analysis.batch_size", "5"),
+                ("analysis.model", r#""m""#),
+                ("scoring.mode", r#""mcp""#)
+            ]
+        );
     }
 
     #[test]

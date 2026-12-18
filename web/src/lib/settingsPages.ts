@@ -1,4 +1,4 @@
-// The settings screen's pages: kite's own settings, scoring and
+// The settings screen's pages: kite's own settings, analysis and
 // ideas, then one page per kind of source, each with its settings and the
 // sources of that kind.
 
@@ -43,11 +43,14 @@ export const GENERAL: SettingsPage[] = [
     ],
   },
   {
-    id: 'scoring',
-    title: 'Scoring',
+    id: 'analysis',
+    title: 'Analysis',
     icon: 'chart',
-    about: 'How items get a score and a summary for each interest.',
-    sections: [{ title: 'Scoring', keys: prefix('scoring') }],
+    about: 'How items get a score, a reason and a summary for each interest: by kite through an API, by agents over MCP, or both.',
+    sections: [
+      { title: 'Through an API', keys: only('analysis.endpoint_url', 'analysis.endpoint_key', 'analysis.model', 'analysis.every_minutes', 'analysis.daily_items') },
+      { title: 'Every analyzer', keys: only('analysis.batch_size', 'analysis.lease_minutes', 'analysis.feedback_examples', 'scoring.mode') },
+    ],
   },
   {
     id: 'ideas',

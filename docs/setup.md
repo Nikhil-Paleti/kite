@@ -73,7 +73,7 @@ and looks for in new items, like `speculative decoding`.
   to `https://kite.example.com/mcp` with a read-write token and use the
   prompt in [scheduled-run.md](scheduled-run.md), hourly.
 - `endpoint`: kite scores items itself through any OpenAI-compatible API.
-  Set `scoring.endpoint_url`, `scoring.endpoint_key` and `scoring.model`
+  Set `analysis.endpoint_url`, `analysis.endpoint_key` and `analysis.model`
   to whichever provider and model you like; spend limits are settings too.
 - `off`: items show unscored, newest first.
 

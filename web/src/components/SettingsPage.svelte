@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Settings, a page at a time: kite's own, scoring and ideas, then
+  // Settings, a page at a time: kite's own, analysis and ideas, then
   // one page per kind of source with its settings and its sources. Changes
   // on any page are saved together, all or nothing.
   import { Accordion, Button, EmptyState, Icon, NavItem, NavSection, PageHeader, RelativeTime, SkeletonRows, Subhead, toast } from 'mica';
@@ -10,7 +10,7 @@
   import { href } from '../lib/route';
   import { isAdvanced, patchOf, type Draft } from '../lib/settings';
   import { GENERAL, SOURCE_PAGES, pageById, sectionsOf, unplaced, type SettingsPage } from '../lib/settingsPages';
-  import type { JobRun, ScoringStatus, Setting } from '../lib/types';
+  import type { JobRun, AnalysisStatus, Setting } from '../lib/types';
   import SettingField from './SettingField.svelte';
   import SourceList from './SourceList.svelte';
 
@@ -26,8 +26,8 @@
   let flags = $state<Record<string, boolean>>({});
   let resets = $state<Record<string, true>>({});
   let saving = $state(false);
-  let scoring = $state<ScoringStatus | null>(null);
-  let busy = $state<'score' | null>(null);
+  let analysis = $state<AnalysisStatus | null>(null);
+  let busy = $state<'analyze' | null>(null);
 
   function fill(list: Setting[]) {
     settings = list;
@@ -56,7 +56,7 @@
 
   async function status() {
     // It can fail on its own; the settings still show.
-    api.scoring().then((s) => (scoring = s), () => (scoring = null));
+    api.analysis().then((s) => (analysis = s), () => (analysis = null));
   }
 
   const draft = $derived.by((): Draft => {
@@ -105,15 +105,14 @@
     if (settings) fill(settings);
   }
 
-  async function scoreNow() {
-    busy = 'score';
+  async function analyzeNow() {
+    busy = 'analyze';
     try {
-      const after = await api.scoreNow();
-      say('Scoring', after.last_run);
-      scoring = await api.scoring();
+      analysis = await api.analyzeNow();
+      say('Analysis', analysis.api.last_run);
       void counts.load();
     } catch (e) {
-      toast(`Couldn't score: ${problem(e)}`, { tone: 'problem' });
+      toast(`Couldn't analyze: ${problem(e)}`, { tone: 'problem' });
     } finally {
       busy = null;
     }
@@ -125,12 +124,6 @@
       tone: run.ok ? 'normal' : 'problem',
     });
   }
-
-  const MODES: Record<string, string> = {
-    off: 'Off: items show unscored',
-    mcp: 'A scheduled Claude run scores items over MCP',
-    endpoint: 'kite scores items through the API you set below',
-  };
 
   // The APIs' addresses, which few people change, fold away under Advanced.
   const advanced = $derived(
@@ -199,18 +192,24 @@
         {#snippet actions()}{@render saveActions()}{/snippet}
       </PageHeader>
 
-      {#if page.id === 'scoring'}
+      {#if page.id === 'analysis'}
         <Subhead title="Now">
           {#snippet actions()}
-            {#if scoring?.mode === 'endpoint'}
-              <Button size="sm" loading={busy === 'score'} onclick={() => void scoreNow()}>Score now</Button>
+            {#if analysis?.api.ready}
+              <Button size="sm" loading={busy === 'analyze'} onclick={() => void analyzeNow()}>Analyze now</Button>
             {/if}
           {/snippet}
         </Subhead>
-        {#if scoring}
-          <p class="meta">{MODES[scoring.mode] ?? scoring.mode}</p>
-          <p class="meta">{scoring.unscored} waiting · {scoring.items_today} scored today</p>
-          {@render runLine(scoring.last_run, 'Nothing scored yet')}
+        {#if analysis}
+          <p class="meta">
+            {analysis.waiting} waiting · {analysis.taken} being analyzed · {analysis.analyzed} analyzed
+          </p>
+          {#if analysis.api.ready}
+            <p class="meta">{analysis.api.items_today} of {analysis.api.daily_items} sent to the API today</p>
+            {@render runLine(analysis.api.last_run, 'Nothing analyzed through the API yet')}
+          {:else}
+            <p class="meta">No API set: agents over MCP do the analysis.</p>
+          {/if}
         {:else}
           <p class="meta">Loading…</p>
         {/if}

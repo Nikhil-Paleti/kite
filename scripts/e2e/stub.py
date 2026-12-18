@@ -109,14 +109,20 @@ class World(Base):
             return self.send(401, {"error": "bad key"})
         user = json.loads(body["messages"][-1]["content"])
         if "items" in user:
-            words = [w.lower() for w in [user["interest"]["name"], *(user["interest"].get("watch_terms") or [])]]
-            scores = []
+            # A stand-in model: it knows what a few interests are about.
+            knows = {"rust": ["rust", "tokio", "axum"],
+                     "machine learning": ["machine learning", "speculative decoding", "inference"]}
+            names = {n["id"]: n["name"] for n in user["interests"]}
+            analyses = []
             for it in user["items"]:
-                hit = any(w and w in (it.get("title") or "").lower() for w in words)
-                scores.append({"item": it["id"], "score": 8 if hit else 2,
-                               "summary": f"About {it.get('title')}.",
-                               "why": "Mentions a watch term." if hit else "Off topic."})
-            answer = {"scores": scores}
+                title = (it.get("title") or "").lower()
+                for nid in it["interests"]:
+                    name = names[nid].lower()
+                    hit = any(w in title for w in knows.get(name, [name]))
+                    analyses.append({"item": it["id"], "interest": nid, "score": 8 if hit else 2,
+                                     "summary": f"About {it.get('title')}.",
+                                     "why": f"About {names[nid]}." if hit else "Off topic."})
+            answer = {"analyses": analyses}
         else:
             week = user.get("week") or []
             answer = {"ideas": [{"title": f"Try what's new in {user['interest']['name']}",

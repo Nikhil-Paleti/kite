@@ -367,7 +367,7 @@ async fn list_interests(state: &AppState) -> ToolResult {
     Ok(state
         .db
         .call(move |c| {
-            let per_side = crate::settings::int(c, "scoring.feedback_examples")?;
+            let per_side = crate::settings::int(c, "analysis.feedback_examples")?;
             let interests: Vec<Value> = crate::interests::list(c)?
                 .into_iter()
                 .filter(|i| i["on"] == true)

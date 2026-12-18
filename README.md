@@ -100,22 +100,28 @@ settings: `noise.blocked_domains`, `noise.blocked_words` and
 keeps only items that fit an interest. Items you haven't saved are deleted
 after `items.keep_days`.
 
-## Scoring
+## Analysis
 
-`scoring.mode` says who scores and summarizes items:
+Each item is analyzed once for every interest it's filed under: a score from
+0 to 10, why, and a short summary. Two kinds of analyzer share the work, and
+each takes a batch of waiting items that nobody else gets while it holds them
+(`analysis.batch_size` items, held for `analysis.lease_minutes`):
 
-- `mcp` (the default): an agent you schedule, like an hourly Claude run, reads
-  `list_items` and writes `score_items` over the MCP server, and makes the
-  week's ideas. [docs/scheduled-run.md](docs/scheduled-run.md) has the prompt.
-- `endpoint`: kite asks a model itself, at any OpenAI-compatible API. Set
-  `scoring.endpoint_url` (like `https://api.example.com/v1`), `scoring.model`,
-  and `scoring.endpoint_key` if it needs one. `scoring.daily_items` caps how
-  many items go to the model in a day.
-- `off`: items stay unscored.
+- kite itself, through any OpenAI-compatible API, every
+  `analysis.every_minutes`. Set `analysis.endpoint_url` (like
+  `https://api.example.com/v1`), `analysis.model`, and `analysis.endpoint_key`
+  if it needs one. `analysis.daily_items` caps how many items go to the model
+  in a day. With no address set, kite leaves analysis to agents.
+- an agent you schedule, like an hourly Claude run, over the MCP server.
+  [docs/scheduled-run.md](docs/scheduled-run.md) has the prompt.
 
-`GET /api/scoring` shows the mode, how many items wait, today's count and how
-the last run went; `POST /api/scoring/run` scores now. In endpoint mode kite
-also asks for up to `ideas.per_interest` ideas per interest every
+`GET /api/analysis` counts the items waiting, being analyzed and analyzed, and
+shows how kite's own runs went; `POST /api/analysis/run` analyzes now, and
+`POST /api/items/{id}/analyze-again` sends one item back to the queue.
+
+`scoring.mode` still says who makes the week's ideas (`mcp` or `endpoint`)
+and, when `off`, has Today show items as they come. With `endpoint`, kite
+asks for up to `ideas.per_interest` ideas per interest every
 `ideas.every_days`; `POST /api/ideas/run` does it now.
 
 ## App API

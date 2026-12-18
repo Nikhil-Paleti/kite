@@ -1,6 +1,7 @@
 //! kite server library: the HTTP app and everything behind it.
 
 pub mod analysis;
+pub mod analyzer;
 pub mod auth;
 pub mod canon;
 pub mod db;
@@ -13,11 +14,11 @@ pub mod ideas;
 pub mod ideas_job;
 pub mod interests;
 pub mod items;
+pub mod jobs;
 pub mod llm;
 pub mod mcp;
 pub mod quota;
 pub mod same_site;
-pub mod scorer;
 pub mod settings;
 pub mod sources;
 #[cfg(test)]
@@ -108,7 +109,7 @@ pub(crate) fn build(state: AppState, auth: auth::Auth, extra: Router<AppState>) 
         .merge(mcp::routes())
         .merge(ideas::routes())
         .merge(analysis::routes())
-        .merge(scorer::routes())
+        .merge(analyzer::routes())
         .merge(ideas_job::routes())
         .merge(feed_api::routes())
         .merge(extra)

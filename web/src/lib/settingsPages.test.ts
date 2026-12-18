@@ -8,8 +8,8 @@ ideas.per_interest ideas.items_considered feed.min_score feed.today_hours feed.r
 sources.default_minutes sources.max_backoff_minutes noise.blocked_domains noise.blocked_words
 noise.hn_min_points hn.api_url hn.results_per_search hn.search_days hf.api_url hf.papers_per_day
 youtube.api_key youtube.api_url youtube.daily_calls youtube.results_per_search youtube.search_days
-items.text_chars items.keep_days scoring.mode scoring.endpoint_url scoring.endpoint_key scoring.model
-scoring.every_minutes scoring.items_per_request scoring.daily_items scoring.feedback_examples`.split(/\s+/);
+items.text_chars items.keep_days scoring.mode analysis.endpoint_url analysis.endpoint_key analysis.model
+analysis.every_minutes analysis.batch_size analysis.daily_items analysis.lease_minutes analysis.feedback_examples`.split(/\s+/);
 
 const settings: Setting[] = KEYS.map((key) => ({ key, about: '', kind: 'text', value: '', default: '' }));
 

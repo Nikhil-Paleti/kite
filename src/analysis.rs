@@ -193,6 +193,17 @@ pub fn save(
     Ok(analyses.len())
 }
 
+/// Lets a batch go without saving anything: its items go back to the
+/// queue.
+pub fn release(c: &Connection, batch: i64) -> rusqlite::Result<()> {
+    c.execute(
+        "UPDATE items SET batch_id = NULL WHERE batch_id = ?1",
+        [batch],
+    )?;
+    c.execute("DELETE FROM batches WHERE id = ?1", [batch])?;
+    Ok(())
+}
+
 /// Sends an item back to be analyzed again: its scores go, and so does
 /// any batch's hold on it. `false` when there's no such item.
 pub fn again(c: &Connection, id: i64) -> rusqlite::Result<bool> {
@@ -231,8 +242,17 @@ pub fn routes() -> Router<AppState> {
         .route("/api/items/{id}/analyze-again", post(analyze_again))
 }
 
-async fn show(State(state): State<AppState>) -> ApiResult<Json<Value>> {
-    Ok(Json(state.db.call(|c| Ok(counts(c, now_ms())?)).await?))
+/// The counts, and how kite's own analysis through an API stands.
+pub async fn show(State(state): State<AppState>) -> ApiResult<Json<Value>> {
+    let body = state
+        .db
+        .call(|c| {
+            let mut body = counts(c, now_ms())?;
+            body["api"] = crate::analyzer::status(c)?;
+            Ok(body)
+        })
+        .await?;
+    Ok(Json(body))
 }
 
 async fn analyze_again(

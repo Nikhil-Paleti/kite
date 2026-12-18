@@ -1,6 +1,6 @@
-//! Talking to a model at any OpenAI-compatible endpoint: kite's own scorer
-//! when `scoring.mode` is `endpoint`. Nothing here names a provider or a
-//! model; both are settings.
+//! Talking to a model at any OpenAI-compatible endpoint: kite's own
+//! analysis and ideas. Nothing here names a provider or a model; both are
+//! settings.
 
 use std::time::Duration;
 
@@ -22,19 +22,19 @@ pub struct Endpoint {
 impl Endpoint {
     /// Reads the endpoint's settings; says what's missing if it isn't set up.
     pub fn load(c: &Connection) -> anyhow::Result<Self> {
-        let url = settings::text(c, "scoring.endpoint_url")?;
-        let model = settings::text(c, "scoring.model")?;
+        let url = settings::text(c, "analysis.endpoint_url")?;
+        let model = settings::text(c, "analysis.model")?;
         if url.trim().is_empty() {
-            bail!("set scoring.endpoint_url to an OpenAI-compatible API");
+            bail!("set analysis.endpoint_url to an OpenAI-compatible API");
         }
         if model.trim().is_empty() {
-            bail!("set scoring.model to the model the endpoint should use");
+            bail!("set analysis.model to the model the endpoint should use");
         }
         // Models can take a while; give them at least a minute.
         let timeout = settings::int(c, "http.timeout_seconds")?.max(60);
         Ok(Self {
             url: url.trim().trim_end_matches('/').to_owned(),
-            key: settings::text(c, "scoring.endpoint_key")?,
+            key: settings::text(c, "analysis.endpoint_key")?,
             model: model.trim().to_owned(),
             timeout: Duration::from_secs(timeout as u64),
         })
@@ -69,9 +69,9 @@ impl Endpoint {
         match status {
             200 => {}
             401 | 403 => {
-                bail!("the endpoint refused the key ({status}): check scoring.endpoint_key")
+                bail!("the endpoint refused the key ({status}): check analysis.endpoint_key")
             }
-            404 => bail!("the endpoint has no /chat/completions: check scoring.endpoint_url"),
+            404 => bail!("the endpoint has no /chat/completions: check analysis.endpoint_url"),
             429 => bail!("the endpoint is rate limiting kite (429); kite will try again later"),
             _ => bail!(
                 "the endpoint answered {status}: {}",
@@ -170,7 +170,7 @@ pub(crate) mod tests {
             .await
             .unwrap_err()
             .to_string();
-        assert!(err.contains("check scoring.endpoint_key"), "{err}");
+        assert!(err.contains("check analysis.endpoint_key"), "{err}");
         assert!(!err.contains("wrong"), "the key never shows");
     }
 
@@ -184,7 +184,7 @@ pub(crate) mod tests {
             .unwrap_err();
         assert_eq!(
             err.to_string(),
-            "set scoring.endpoint_url to an OpenAI-compatible API"
+            "set analysis.endpoint_url to an OpenAI-compatible API"
         );
     }
 }

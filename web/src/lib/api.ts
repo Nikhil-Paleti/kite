@@ -12,7 +12,7 @@ import type {
   InterestsStatus,
   Item,
   JobRun,
-  ScoringStatus,
+  AnalysisStatus,
   Setting,
   Source,
   SourcesList,
@@ -140,13 +140,13 @@ export class Api {
     return (await this.json<{ settings: Setting[] }>('/api/settings', { method: 'PATCH', body })).settings;
   }
 
-  scoring(): Promise<ScoringStatus> {
-    return this.json('/api/scoring');
+  analysis(): Promise<AnalysisStatus> {
+    return this.json('/api/analysis');
   }
 
-  /** Scores a batch now (only when kite scores through an API). */
-  scoreNow(): Promise<{ last_run: JobRun | null }> {
-    return this.json('/api/scoring/run', { method: 'POST' });
+  /** Analyzes what's waiting now, through the API set in Settings. */
+  analyzeNow(): Promise<AnalysisStatus> {
+    return this.json('/api/analysis/run', { method: 'POST' });
   }
 
   interests(): Promise<InterestsStatus> {

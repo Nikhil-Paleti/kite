@@ -130,11 +130,12 @@ err, out = mcp("tok-agent", "list_items", {"interest": ids["Rust"], "state": "un
 check("nothing left unscored for Rust", not err and out["items"] == [], out)
 
 # The other way: kite scores through any OpenAI-compatible endpoint.
-s, b = call("PATCH", f"{KITE}/api/settings", {"scoring.mode": "endpoint", "scoring.endpoint_url": f"{W}/llm/v1",
-                                              "scoring.endpoint_key": "llm-key", "scoring.model": "any-model"}, ME)
+s, b = call("PATCH", f"{KITE}/api/settings", {"scoring.mode": "endpoint", "analysis.endpoint_url": f"{W}/llm/v1",
+                                              "analysis.endpoint_key": "llm-key", "analysis.model": "any-model"}, ME)
 check("switched scoring to an API", s == 200, b)
-s, b = call("POST", f"{KITE}/api/scoring/run", None, ME)
-check(f"kite scored through the API: {b.get('last_run', {}).get('message')}", s == 200 and b["last_run"]["ok"] and b["unscored"] == 0, b)
+s, b = call("POST", f"{KITE}/api/analysis/run", None, ME)
+check(f"kite analyzed through the API: {b.get('api', {}).get('last_run', {}).get('message')}",
+      s == 200 and b["api"]["last_run"]["ok"] and b["waiting"] == 0, b)
 s, today = call("GET", f"{KITE}/api/feed?view=today", headers=ME)
 check(f"Today has {len(today['items'])} items that scored high enough", s == 200 and today["items"], today)
 top = today["items"][0]
@@ -146,8 +147,8 @@ s, b = call("POST", f"{KITE}/api/items/{top['id']}/analyze-again", None, ME)
 check("sent one item back to be analyzed again", s == 200 and all(f["score"] is None for f in b["interests"]), b)
 s, counts = call("GET", f"{KITE}/api/analysis", headers=ME)
 check("it waits again", s == 200 and counts["waiting"] == 1, counts)
-s, b = call("POST", f"{KITE}/api/scoring/run", None, ME)
-check("and was analyzed again", s == 200 and b["unscored"] == 0, b)
+s, b = call("POST", f"{KITE}/api/analysis/run", None, ME)
+check("and was analyzed again", s == 200 and b["waiting"] == 0, b)
 
 # Marks.
 s, b = call("PATCH", f"{KITE}/api/items/{top['id']}", {"feedback": 1, "saved": True}, ME)

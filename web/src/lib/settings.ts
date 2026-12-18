@@ -31,13 +31,14 @@ const LABELS: Record<string, string> = {
   'items.text_chars': 'Text kept per item',
   'items.keep_days': 'Keep unsaved items for',
   'scoring.mode': 'Who scores',
-  'scoring.endpoint_url': 'API address',
-  'scoring.endpoint_key': 'API key',
-  'scoring.model': 'Model',
-  'scoring.every_minutes': 'Score every',
-  'scoring.items_per_request': 'Items per request',
-  'scoring.daily_items': 'Most items scored a day',
-  'scoring.feedback_examples': 'Examples of your taste',
+  'analysis.endpoint_url': 'API address',
+  'analysis.endpoint_key': 'API key',
+  'analysis.model': 'Model',
+  'analysis.every_minutes': 'Analyze every',
+  'analysis.batch_size': 'Items at a time',
+  'analysis.daily_items': 'Most items sent a day',
+  'analysis.lease_minutes': 'An analyzer holds items for',
+  'analysis.feedback_examples': 'Examples of your taste',
 };
 
 /** A setting's name: from the list above, else its key without its group. */
@@ -74,7 +75,7 @@ export function splitList(text: string): string[] {
 
 /** Readable names for the choices of a choice setting. */
 export const CHOICES: Record<string, Record<string, string>> = {
-  'scoring.mode': { off: 'Nobody (off)', mcp: 'An agent, over MCP', endpoint: 'An API endpoint' },
+  'scoring.mode': { off: 'Nobody (off)', mcp: 'An agent, over MCP', endpoint: 'kite, through the API' },
 };
 
 /**

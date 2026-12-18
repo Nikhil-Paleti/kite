@@ -109,11 +109,13 @@ export type Setting = { key: string; about: string } & (
   | { kind: 'secret'; set: boolean }
 );
 
-export interface ScoringStatus {
-  mode: string;
-  unscored: number;
-  items_today: number;
-  last_run: JobRun | null;
+/** How analysis stands: items waiting, held by an analyzer, and done. */
+export interface AnalysisStatus {
+  waiting: number;
+  taken: number;
+  analyzed: number;
+  /** kite's own analysis through an API. */
+  api: { ready: boolean; items_today: number; daily_items: number; last_run: JobRun | null };
 }
 
 /** An interest, as you keep it in kite. */

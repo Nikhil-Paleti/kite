@@ -94,7 +94,7 @@ async fn main() -> anyhow::Result<()> {
     tracing::info!(path = %args.db.display(), schema, "database ready");
     let state = kite::AppState::new(db);
     kite::sources::spawn(state.clone());
-    kite::scorer::spawn(state.clone());
+    kite::analyzer::spawn(state.clone());
     kite::ideas_job::spawn(state.clone());
     let app = kite::app(state, auth);
 
