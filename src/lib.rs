@@ -94,6 +94,12 @@ impl AppState {
             wake: Default::default(),
         }
     }
+
+    /// Fetches through `fetcher` (see [`fetch`]).
+    pub fn with_fetcher(mut self, fetcher: fetch::Fetcher) -> Self {
+        self.fetch = fetcher;
+        self
+    }
 }
 
 /// Now, in milliseconds since the Unix epoch.
