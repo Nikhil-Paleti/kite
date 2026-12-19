@@ -21,6 +21,10 @@
 # Everything else (interests, sources, analysis, API keys)
 # is a setting you change in the app, kept in kite's database.
 #
+# kite fetches through its own fetch service, walled off from this
+# machine and private networks: install kite-fetch.service and
+# kite.service.d/fetch.conf too (see kite-fetch.service).
+#
 # kite listens on loopback only; Caddy (deploy/Caddyfile) is the way in,
 # and a login service decides who gets through. This file and the Caddyfile
 # use tessera as the example; any proxy that can set a header works the
@@ -53,9 +57,10 @@ StateDirectory=kite
 StateDirectoryMode=0700
 UMask=0077
 
-# kite reads the web (feeds, Hacker News, papers, YouTube, an analysis
-# API), so it may make outbound connections. It still
-# needs nothing but its data directory on disk.
+# kite calls the analysis API you set, which may be on your own network,
+# so it may make outbound connections; what it reads from other sites goes
+# through the fetch service. It needs nothing but its data directory on
+# disk.
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
 CapabilityBoundingSet=
 NoNewPrivileges=true

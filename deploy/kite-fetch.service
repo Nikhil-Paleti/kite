@@ -1,0 +1,87 @@
+# systemd unit for kite's fetch service. Everything kite reads from other
+# sites (feeds, the readers' APIs, shared pages) goes through it. It runs
+# the same binary as kite (`kite fetch`), but as its own user with no
+# access to kite's database, keys or /etc/kite, and systemd drops its
+# connections to this machine and to private networks. So a link, or a
+# redirect from it, can't reach tessera, otto, anything else on this
+# server, your network or your tailnet, even if kite's own checks missed it.
+#
+# Install it once, with kite.service (docs/setup.md, "The fetch service"):
+#   sudo useradd --system --no-create-home --shell /usr/sbin/nologin kite-fetch
+#   sudo install -m 644 kite-fetch.service /etc/systemd/system/kite-fetch.service
+#   sudo install -d /etc/systemd/system/kite.service.d
+#   sudo install -m 644 kite.service.d/fetch.conf /etc/systemd/system/kite.service.d/fetch.conf
+#   sudo systemctl daemon-reload && sudo systemctl restart kite
+#
+# kite.service.d/fetch.conf makes kite need this service and fetch through
+# it. This one stops and starts with kite (PartOf=), so a new kite binary,
+# installed by hand or by otto, restarts it on the new binary too.
+#
+# kite's `http.private_addresses` setting can't open what this unit walls
+# off: to let kite read a feed on your own network, add its address in a
+# drop-in (`sudo systemctl edit kite-fetch`):
+#   [Service]
+#   IPAddressAllow=192.168.1.20
+
+[Unit]
+Description=kite fetch service
+After=network-online.target
+Wants=network-online.target
+PartOf=kite.service
+
+[Service]
+User=kite-fetch
+Group=kite-fetch
+ExecStart=/usr/local/bin/kite fetch --socket /run/kite-fetch/fetch.sock
+Restart=on-failure
+RestartSec=2
+
+# /run/kite-fetch holds the socket. The kite user reaches it through the
+# kite-fetch group (SupplementaryGroups= in kite.service.d/fetch.conf);
+# the socket itself is mode 660.
+RuntimeDirectory=kite-fetch
+RuntimeDirectoryMode=0750
+UMask=0077
+
+# No connections to this machine, link-local or multicast addresses,
+# private networks (10/8, 172.16/12, 192.168/16, fc00::/7), shared
+# address space (100.64/10, which tailnets use) or reserved ranges.
+# systemd checks the packets themselves, so IPv4 inside IPv6 is caught too.
+IPAddressDeny=localhost link-local multicast
+IPAddressDeny=0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 172.16.0.0/12 192.168.0.0/16
+IPAddressDeny=192.0.0.0/24 198.18.0.0/15 240.0.0.0/4
+IPAddressDeny=::/128 fc00::/7 fec0::/10
+# With localhost closed, systemd-resolved's stub at 127.0.0.53 can't
+# answer, so names are asked of the DNS servers it uses itself. If one of
+# those is on a private address, allow just that one (IPAddressAllow=,
+# above). Without systemd-resolved, /etc/resolv.conf is used as it is.
+BindReadOnlyPaths=-/run/systemd/resolve/resolv.conf:/etc/resolv.conf
+
+# Nothing on disk but its socket; kite's files out of reach.
+InaccessiblePaths=-/etc/kite -/var/lib/kite
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectProc=invisible
+ProcSubset=pid
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+NoNewPrivileges=true
+ProtectClock=true
+ProtectHostname=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+
+[Install]
+WantedBy=multi-user.target
