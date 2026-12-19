@@ -76,5 +76,7 @@ says whether kite could read the page, and why not when it couldn't.
   needs no key. Empty keeps X posts as links only. kite never reads x.com
   itself.
 - **Most of a page to read** (`share.page_kb`).
-- **Read private addresses** (`share.private_addresses`): off, so a shared
-  link can't make kite reach inside the network it runs on.
+- **Reach private addresses** (`http.private_addresses`, under
+  **Network**): off, so a shared link, or a redirect from it, can't make
+  kite reach inside the network it runs on. It covers everything kite
+  fetches, feeds and sources too.

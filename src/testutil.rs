@@ -78,6 +78,17 @@ impl TestApp {
 
     /// A server on a given database, as after a restart.
     pub async fn on(db: Db, auth: Auth) -> Self {
+        // Tests' fake sites listen on loopback.
+        db.call(|c| {
+            c.execute(
+                "INSERT OR REPLACE INTO settings (key, value, updated_at)
+                 VALUES ('http.private_addresses', 'true', 0)",
+                [],
+            )?;
+            Ok(())
+        })
+        .await
+        .unwrap();
         let state = AppState::new(db.clone());
         Self {
             router: crate::build(state.clone(), auth, echo()),

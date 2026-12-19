@@ -99,9 +99,36 @@ pub const ALL: &[Setting] = &[
     },
     Setting {
         key: "http.timeout_seconds",
-        kind: Kind::Int { min: 1, max: 600 },
+        kind: Kind::Int {
+            min: 1,
+            max: crate::fetch::MAX_SECONDS,
+        },
         default: "30",
         about: "How long kite waits for another site (a feed, an API) before giving up, in seconds.",
+    },
+    Setting {
+        key: "http.max_kb",
+        kind: Kind::Int {
+            min: 64,
+            max: crate::fetch::MAX_KB,
+        },
+        default: "8192",
+        about: "The most kite reads from another site in one answer, in KB. A feed or page that sends more fails rather than being read in part.",
+    },
+    Setting {
+        key: "http.max_redirects",
+        kind: Kind::Int {
+            min: 0,
+            max: crate::fetch::MAX_REDIRECTS,
+        },
+        default: "5",
+        about: "How many redirects kite follows before giving up. Each one is checked like the first address.",
+    },
+    Setting {
+        key: "http.private_addresses",
+        kind: Kind::Bool,
+        default: "false",
+        about: "Let kite reach this machine and private networks (like 192.168.x.x, 10.x.x.x or a tailnet) for feeds, sources and shared links. Off keeps a link or a redirect from making kite reach inside the network it runs on. A fetch service walled off by systemd refuses them whatever this says.",
     },
     Setting {
         key: "sources.default_minutes",
@@ -249,12 +276,6 @@ pub const ALL: &[Setting] = &[
         },
         default: "1024",
         about: "The most of a shared page kite reads, in KB.",
-    },
-    Setting {
-        key: "share.private_addresses",
-        kind: Kind::Bool,
-        default: "false",
-        about: "Read shared links on this machine or a private network too. Off keeps a link from making kite reach inside the network it runs on.",
     },
     Setting {
         key: "analysis.endpoint_url",

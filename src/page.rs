@@ -3,17 +3,12 @@
 //! An X post is read through X's oEmbed endpoint (`share.x_oembed_url`),
 //! which gives the post's text with no key; kite never reads x.com itself.
 //!
-//! Pages on this machine or a private network aren't read unless
-//! `share.private_addresses` is on, so a shared link can't make kite reach
-//! inside the network it runs on. That looks at the address as written:
-//! a public name that points inside, or a redirect there, isn't caught.
-
-use std::net::IpAddr;
-use std::time::Duration;
+//! Pages are fetched like everything else kite reads (see [`crate::fetch`]):
+//! a shared link, or a redirect from it, can't make kite reach this machine
+//! or a private network unless `http.private_addresses` is on.
 
 use serde_json::Value;
 
-use crate::sources::short;
 use crate::{AppState, settings};
 
 /// What kite read from a page. Empty fields weren't found.
@@ -28,9 +23,7 @@ pub struct Page {
 struct Ask {
     on: bool,
     oembed: String,
-    max_bytes: usize,
-    private: bool,
-    timeout: Duration,
+    max_bytes: u64,
 }
 
 /// Reads `url`'s page, or the post's text for an X post. `Err` says why
@@ -44,13 +37,7 @@ pub async fn read(state: &AppState, url: &str) -> Result<Page, String> {
                     .as_bool()
                     .unwrap_or(false),
                 oembed: settings::text(c, "share.x_oembed_url")?,
-                max_bytes: settings::int(c, "share.page_kb")?.max(1) as usize * 1024,
-                private: settings::get(c, "share.private_addresses")?
-                    .as_bool()
-                    .unwrap_or(false),
-                timeout: Duration::from_secs(
-                    settings::int(c, "http.timeout_seconds")?.max(1) as u64
-                ),
+                max_bytes: settings::int(c, "share.page_kb")?.max(1) as u64 * 1024,
             })
         })
         .await
@@ -59,96 +46,43 @@ pub async fn read(state: &AppState, url: &str) -> Result<Page, String> {
         return Err("reading pages is off".into());
     }
     let parsed = url::Url::parse(url).map_err(|_| "not a web address".to_owned())?;
-    if !ask.private && private(&parsed) {
-        return Err("it's on a private address".into());
-    }
     if is_x_post(&parsed) {
         if ask.oembed.is_empty() {
             return Err("X posts aren't read: share.x_oembed_url is empty".into());
         }
         return x_post(state, &ask, url).await;
     }
-    let (body, kind) = get(state, url, &ask).await?;
-    if !(kind.contains("html") || kind.is_empty()) {
+    let page = get(state, url, &ask, &["html"]).await?;
+    if page.skipped {
+        let kind = page.content_type.split(';').next().unwrap_or_default();
         return Err(format!("it's {kind}, not a page"));
     }
-    Ok(of_html(&body))
+    Ok(of_html(&page.body))
 }
 
-/// GETs up to `ask.max_bytes` of `url`, with its content type.
-async fn get(state: &AppState, url: &str, ask: &Ask) -> Result<(String, String), String> {
-    let mut res = state
-        .http
-        .get(url)
-        .timeout(ask.timeout)
-        .header(
-            reqwest::header::ACCEPT,
-            "text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.5",
-        )
-        .send()
+/// GETs the start of `url` (the smaller of `share.page_kb` and
+/// `http.max_kb`), reading the body only if its type has one of `types`.
+async fn get(
+    state: &AppState,
+    url: &str,
+    ask: &Ask,
+    types: &[&str],
+) -> Result<crate::fetch::Answer, String> {
+    let mut req = crate::fetch::Ask::load(state, url)
         .await
-        .map_err(|e| short(&e))?;
-    let status = res.status();
-    if !status.is_success() {
-        return Err(format!("it answered {status}"));
+        .map_err(|e| format!("{e:#}"))?;
+    req.accept =
+        Some("text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.5".to_owned());
+    req.max_bytes = req.max_bytes.min(ask.max_bytes);
+    req.types = types.iter().map(|t| (*t).to_owned()).collect();
+    let res = state.fetch.get(req).await?;
+    if !res.ok() {
+        return Err(format!(
+            "it answered {}",
+            crate::fetch::status_text(res.status)
+        ));
     }
-    let kind = res
-        .headers()
-        .get(reqwest::header::CONTENT_TYPE)
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or_default()
-        .to_ascii_lowercase();
-    let mut bytes: Vec<u8> = Vec::new();
-    while let Some(chunk) = res.chunk().await.map_err(|e| short(&e))? {
-        let room = ask.max_bytes - bytes.len();
-        bytes.extend_from_slice(&chunk[..chunk.len().min(room)]);
-        if bytes.len() >= ask.max_bytes {
-            break;
-        }
-    }
-    Ok((String::from_utf8_lossy(&bytes).into_owned(), kind))
-}
-
-/// Whether the address is this machine or a private network, as written.
-pub fn private(url: &url::Url) -> bool {
-    match url.host() {
-        Some(url::Host::Domain(d)) => {
-            let d = d.trim_end_matches('.').to_ascii_lowercase();
-            d == "localhost"
-                || [".localhost", ".local", ".internal", ".lan", ".home.arpa"]
-                    .iter()
-                    .any(|end| d.ends_with(end))
-                || !d.contains('.')
-        }
-        Some(url::Host::Ipv4(ip)) => !global(IpAddr::V4(ip)),
-        Some(url::Host::Ipv6(ip)) => !global(IpAddr::V6(ip)),
-        None => true,
-    }
-}
-
-fn global(ip: IpAddr) -> bool {
-    match ip {
-        IpAddr::V4(v) => {
-            !(v.is_loopback()
-                || v.is_private()
-                || v.is_link_local()
-                || v.is_unspecified()
-                || v.is_broadcast()
-                || v.is_documentation()
-                // 100.64.0.0/10, shared address space (CGNAT, tailnets).
-                || (v.octets()[0] == 100 && (v.octets()[1] & 0xc0) == 64))
-        }
-        IpAddr::V6(v) => {
-            if let Some(v4) = v.to_ipv4_mapped() {
-                return global(IpAddr::V4(v4));
-            }
-            let first = v.segments()[0];
-            !(v.is_loopback()
-                || v.is_unspecified()
-                || (first & 0xfe00) == 0xfc00 // unique local
-                || (first & 0xffc0) == 0xfe80) // link local
-        }
-    }
+    Ok(res)
 }
 
 /// An X (or Twitter) post's address: `/{user}/status/{id}`.
@@ -183,7 +117,7 @@ async fn x_post(state: &AppState, ask: &Ask, url: &str) -> Result<Page, String> 
         .append_pair("url", url)
         .append_pair("omit_script", "true")
         .append_pair("dnt", "true");
-    let (body, _) = get(state, call.as_str(), ask).await?;
+    let body = get(state, call.as_str(), ask, &[]).await?.body;
     let v: Value =
         serde_json::from_str(&body).map_err(|_| "X's oEmbed answer wasn't JSON".to_owned())?;
     let text = post_text(v["html"].as_str().unwrap_or_default());
@@ -460,32 +394,5 @@ mod tests {
         assert!(!is_x_post(&u("https://x.com/tri_dao")));
         assert!(!is_x_post(&u("https://x.com/a/status/abc")));
         assert!(!is_x_post(&u("https://notx.com/a/status/1")));
-    }
-
-    #[test]
-    fn knows_private_addresses() {
-        for p in [
-            "http://localhost:8080/",
-            "http://app.localhost/",
-            "http://printer.local/",
-            "http://nas/",
-            "http://127.0.0.1/",
-            "http://10.1.2.3/",
-            "http://192.168.1.1/",
-            "http://169.254.169.254/latest",
-            "http://100.100.1.1/",
-            "http://[::1]/",
-            "http://[fd00::1]/",
-            "http://[::ffff:10.0.0.1]/",
-        ] {
-            assert!(private(&u(p)), "{p}");
-        }
-        for p in [
-            "https://blog.example/",
-            "https://8.8.8.8/",
-            "https://[2606:4700::1]/",
-        ] {
-            assert!(!private(&u(p)), "{p}");
-        }
     }
 }

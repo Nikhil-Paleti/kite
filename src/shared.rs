@@ -342,6 +342,12 @@ mod tests {
         let base = fake_web().await;
 
         // Pages on this machine aren't read until that's allowed.
+        app.request(
+            Method::PATCH,
+            "/api/settings",
+            Some(json!({ "http.private_addresses": false })),
+        )
+        .await;
         let body = share_url(&app, json!({ "url": format!("{base}/article") })).await;
         assert_eq!(
             body["page"]["message"], "it's on a private address",
@@ -353,7 +359,7 @@ mod tests {
             Method::PATCH,
             "/api/settings",
             Some(json!({
-                "share.private_addresses": true,
+                "http.private_addresses": true,
                 "share.x_oembed_url": format!("{base}/oembed"),
             })),
         )
