@@ -113,26 +113,17 @@ pub async fn search(
             .append_pair("publishedAfter", &after)
             .append_pair("key", &key);
         // Errors never include the address: it holds the API key.
+        let ask = crate::fetch::Ask::load(state, url.as_str())
+            .await?
+            .timeout(timeout);
         let res = state
-            .http
-            .get(url)
-            .timeout(timeout)
-            .send()
+            .fetch
+            .get(ask)
             .await
-            .map_err(|e| {
-                if e.is_timeout() {
-                    anyhow::anyhow!("YouTube took too long")
-                } else {
-                    anyhow::anyhow!("couldn't reach YouTube")
-                }
-            })?;
-        let status = res.status();
-        if !status.is_success() {
-            bail!("YouTube answered {status} searching for {term:?}");
-        }
-        let body: Value = res
-            .json()
-            .await
+            .map_err(|e| anyhow::anyhow!("couldn't reach YouTube: {e}"))?;
+        crate::fetch::ensure_whole(&res, "YouTube")
+            .with_context(|| format!("searching for {term:?}"))?;
+        let body: Value = serde_json::from_str(&res.body)
             .map_err(|_| anyhow::anyhow!("YouTube sent something kite can't read"))?;
         out.extend(
             body["items"]

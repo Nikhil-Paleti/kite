@@ -99,6 +99,17 @@ check("the agent sees them first-ranked first", not err and [i["name"] for i in 
 s, b = call("GET", f"{KITE}/api/feed/counts", headers=ME)
 check("the sidebar shows only interests that are on", sorted(i["name"] for i in b["interests"]) == ["Machine learning", "Rust"], b)
 
+# kite reaches only public addresses until you allow more, and the
+# stand-in sites are on this machine.
+s, src = call("POST", f"{KITE}/api/sources", {"kind": "rss", "name": "Inside", "config": {"url": f"{W}/feed.xml"}}, ME)
+s, after = call("POST", f"{KITE}/api/sources/{src['id']}/run", None, ME)
+check("a feed on a private address isn't read", s == 200 and not after["last"]["ok"]
+      and "private address" in after["last"]["message"], after)
+s, b = call("DELETE", f"{KITE}/api/sources/{src['id']}", None, ME)
+check("removed it", s in (200, 204), b)
+s, b = call("PATCH", f"{KITE}/api/settings", {"http.private_addresses": True}, ME)
+check("private addresses allowed, for the stand-in sites", s == 200, b)
+
 # Sources.
 for body in ({"kind": "rss", "name": "Example blog", "config": {"url": f"{W}/feed.xml"}},
              {"kind": "hn_front"}, {"kind": "hn_search", "config": {"queries": "speculative decoding\ntokio"}},
@@ -169,7 +180,7 @@ err, out = mcp("tok-agent", "list_items", {"interest": ids["Rust"], "kinds": ["a
 check("the agent's item is filed under Rust", not err and [i["title"] for i in out["items"]] == ["axum v9 is out"], out)
 
 # Sharing a link: it goes into Shared, not Saved, from the app or a phone's shortcut.
-s, b = call("PATCH", f"{KITE}/api/settings", {"share.private_addresses": True, "share.x_oembed_url": f"{W}/oembed"}, ME)
+s, b = call("PATCH", f"{KITE}/api/settings", {"share.x_oembed_url": f"{W}/oembed"}, ME)
 check("shared links may read the stand-in sites", s == 200, b)
 link = {"url": f"{W}/pages/attention?utm_source=share"}
 s, b = call("POST", f"{KITE}/api/shared", link, ME)

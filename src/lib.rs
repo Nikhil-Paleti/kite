@@ -9,6 +9,7 @@ pub mod db;
 pub mod error;
 pub mod feed;
 pub mod feed_api;
+pub mod fetch;
 pub mod hf;
 pub mod hn;
 pub mod ideas;
@@ -42,18 +43,24 @@ use crate::db::Db;
 #[derive(Clone)]
 pub struct AppState {
     pub db: Db,
-    /// For calls to other sites (feeds, APIs). Each call sets its own
-    /// timeout from the `http.timeout_seconds` setting.
+    /// For the model API kite analyzes with, an address you set. Each
+    /// call sets its own timeout.
     pub http: reqwest::Client,
+    /// For everything kite reads from other sites (see [`fetch`]).
+    pub fetch: fetch::Fetcher,
     /// Wakes the source scheduler when sources change.
     pub wake: std::sync::Arc<tokio::sync::Notify>,
 }
 
-/// kite's HTTP client. `system` trusts the system's CA certificates, as
-/// the platform verifier finds them; otherwise only the Mozilla roots
-/// built into kite.
-fn client(system: bool) -> reqwest::Result<reqwest::Client> {
-    let b = reqwest::Client::builder().user_agent(concat!("kite/", env!("CARGO_PKG_VERSION")));
+/// kite's HTTP client, set up by `extra`. `system` trusts the system's CA
+/// certificates, as the platform verifier finds them; otherwise only the
+/// Mozilla roots built into kite.
+fn client(
+    system: bool,
+    extra: &dyn Fn(reqwest::ClientBuilder) -> reqwest::ClientBuilder,
+) -> reqwest::Result<reqwest::Client> {
+    let b =
+        extra(reqwest::Client::builder().user_agent(concat!("kite/", env!("CARGO_PKG_VERSION"))));
     if system {
         return b.build();
     }
@@ -64,20 +71,26 @@ fn client(system: bool) -> reqwest::Result<reqwest::Client> {
     b.tls_certs_only(roots).build()
 }
 
+/// An HTTP client with the system's CA certificates, or kite's own on a
+/// server or container that has none, set up by `extra`.
+pub(crate) fn http_client(
+    extra: impl Fn(reqwest::ClientBuilder) -> reqwest::ClientBuilder,
+) -> reqwest::Client {
+    client(true, &extra).unwrap_or_else(|e| {
+        tracing::warn!(
+            error = %e,
+            "no CA certificates on this system; using the ones built into kite"
+        );
+        client(false, &extra).expect("an HTTP client with kite's own CA certificates builds")
+    })
+}
+
 impl AppState {
     pub fn new(db: Db) -> Self {
-        let http = client(true).unwrap_or_else(|e| {
-            // A server or container with no CA certificates installed: use
-            // the Mozilla roots built into kite rather than fail to start.
-            tracing::warn!(
-                error = %e,
-                "no CA certificates on this system; using the ones built into kite"
-            );
-            client(false).expect("an HTTP client with kite's own CA certificates builds")
-        });
         Self {
             db,
-            http,
+            http: http_client(|b| b),
+            fetch: fetch::Fetcher::here(),
             wake: Default::default(),
         }
     }
@@ -180,7 +193,7 @@ mod tests {
 
     #[test]
     fn builds_a_client_without_the_systems_certificates() {
-        assert!(super::client(false).is_ok());
+        assert!(super::client(false, &|b| b).is_ok());
     }
 
     #[tokio::test]

@@ -87,6 +87,15 @@ as long after each failure, up to `sources.max_backoff_minutes`.
 changed since the last pull (ETag and Last-Modified), and Hacker News,
 Hugging Face and Bluesky skip what kite already has.
 
+Everything kite reads from another site (feeds, the readers' APIs,
+shared pages) goes through one fetcher that reaches public addresses
+only: it checks each address as written and as it resolves, connects to
+the address it checked, and checks every redirect the same way, so a
+link can't make kite reach this machine, your network or your tailnet.
+`http.private_addresses` lets it in (for a feed on your own network),
+`http.max_kb` caps how much it reads, and `http.max_redirects` how many
+redirects it follows.
+
 Kinds of source:
 
 | Kind | Config | What it reads |

@@ -225,54 +225,31 @@ pub async fn get_changed(
     timeout: Duration,
     cursor: &Value,
 ) -> anyhow::Result<Option<(String, Value)>> {
-    let mut req = state.http.get(url).timeout(timeout);
-    if let Some(etag) = cursor["etag"].as_str() {
-        req = req.header(reqwest::header::IF_NONE_MATCH, etag);
-    }
-    if let Some(at) = cursor["last_modified"].as_str() {
-        req = req.header(reqwest::header::IF_MODIFIED_SINCE, at);
-    }
-    let res = req
-        .send()
-        .await
-        .map_err(|e| anyhow::anyhow!("couldn't reach {url}: {}", short(&e)))?;
-    let status = res.status();
-    if status == reqwest::StatusCode::NOT_MODIFIED {
+    let mut ask = crate::fetch::Ask::load(state, url).await?.timeout(timeout);
+    ask.if_none_match = cursor["etag"].as_str().map(str::to_owned);
+    ask.if_modified_since = cursor["last_modified"].as_str().map(str::to_owned);
+    let res = crate::fetch::get_ok(state, ask, url).await?;
+    if res.status == 304 {
         return Ok(None);
     }
-    if !status.is_success() {
-        bail!("{url} answered {status}");
-    }
-    let header = |name: reqwest::header::HeaderName| {
-        res.headers()
-            .get(name)
-            .and_then(|v| v.to_str().ok())
-            .map(str::to_owned)
-    };
     let mut next = Map::new();
-    if let Some(etag) = header(reqwest::header::ETAG) {
+    if let Some(etag) = res.etag {
         next.insert("etag".into(), json!(etag));
     }
-    if let Some(at) = header(reqwest::header::LAST_MODIFIED) {
+    if let Some(at) = res.last_modified {
         next.insert("last_modified".into(), json!(at));
     }
-    Ok(Some((res.text().await?, Value::Object(next))))
+    Ok(Some((res.body, Value::Object(next))))
 }
 
 /// GETs `url` and returns its body, or says plainly why not.
 pub async fn get_text(state: &AppState, url: &str, timeout: Duration) -> anyhow::Result<String> {
-    let res = state
-        .http
-        .get(url)
-        .timeout(timeout)
-        .send()
-        .await
-        .map_err(|e| anyhow::anyhow!("couldn't reach {url}: {}", short(&e)))?;
-    let status = res.status();
-    if !status.is_success() {
-        bail!("{url} answered {status}");
+    let ask = crate::fetch::Ask::load(state, url).await?.timeout(timeout);
+    let res = crate::fetch::get_ok(state, ask, url).await?;
+    if res.status == 304 {
+        bail!("{url} answered 304 Not Modified to a plain GET");
     }
-    Ok(res.text().await?)
+    Ok(res.body)
 }
 
 /// A reqwest error without the address repeated.
