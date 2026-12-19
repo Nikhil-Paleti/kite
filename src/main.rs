@@ -2,7 +2,7 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 
 use anyhow::Context;
-use clap::Parser;
+use clap::{Parser, Subcommand};
 use tracing_subscriber::EnvFilter;
 
 /// kite server: your interests, fed.
@@ -12,6 +12,14 @@ use tracing_subscriber::EnvFilter;
 #[derive(Debug, Parser)]
 #[command(version, about)]
 struct Args {
+    #[command(subcommand)]
+    cmd: Option<Cmd>,
+
+    /// Fetch through the fetch service (`kite fetch`) on this socket,
+    /// rather than in kite itself.
+    #[arg(long, env = "KITE_FETCHER", value_name = "PATH")]
+    fetcher: Option<PathBuf>,
+
     /// Address to listen on. Must be loopback, with the login proxy on the
     /// same machine, unless `--allow-non-loopback` is set.
     #[arg(long, env = "KITE_ADDR", default_value = "127.0.0.1:7879")]
@@ -58,6 +66,18 @@ struct Args {
     scope_header: Option<String>,
 }
 
+#[derive(Debug, Subcommand)]
+enum Cmd {
+    /// Run the fetch service: every page, feed and API kite reads goes
+    /// through it, so it can run as its own user, walled off from private
+    /// networks. kite reaches it with `--fetcher`.
+    Fetch {
+        /// The socket to listen on.
+        #[arg(long, env = "KITE_FETCH_SOCKET", value_name = "PATH")]
+        socket: PathBuf,
+    },
+}
+
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     tracing_subscriber::fmt()
@@ -67,6 +87,9 @@ async fn main() -> anyhow::Result<()> {
         .init();
 
     let args = Args::parse();
+    if let Some(Cmd::Fetch { socket }) = &args.cmd {
+        return kite::fetch::serve(socket).await;
+    }
     check_addr(args.addr, args.allow_non_loopback)?;
     let auth = match dev_mode(&args)? {
         Some(auth) => auth,
@@ -92,7 +115,11 @@ async fn main() -> anyhow::Result<()> {
     let db = kite::db::Db::open(&args.db)?;
     let schema = db.call(|c| Ok(kite::db::schema_version(c)?)).await?;
     tracing::info!(path = %args.db.display(), schema, "database ready");
-    let state = kite::AppState::new(db);
+    let mut state = kite::AppState::new(db);
+    if let Some(socket) = &args.fetcher {
+        tracing::info!(socket = %socket.display(), "fetching through kite's fetch service");
+        state = state.with_fetcher(kite::fetch::Fetcher::service(socket.clone()));
+    }
     kite::sources::spawn(state.clone());
     kite::analyzer::spawn(state.clone());
     kite::ideas_job::spawn(state.clone());

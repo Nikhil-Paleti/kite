@@ -11,10 +11,18 @@
 //!
 //! The model API kite analyzes with isn't fetched here: it's an address
 //! you set, and may well be on your own network.
+//!
+//! On a server, fetching runs in its own process, `kite fetch`, as its own
+//! user with no access to kite's database, keys or files, and with private
+//! networks walled off by the system (deploy/kite-fetch.service). kite
+//! sends it one [`Ask`] per connection over a local socket
+//! (`KITE_FETCHER`) and gets one [`Answer`] back: the status, where it
+//! ended up, the content type and the text.
 
 use std::error::Error as StdError;
 use std::fmt;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -128,6 +136,7 @@ pub struct Fetcher(Arc<Way>);
 
 enum Way {
     Here(Clients),
+    Service(PathBuf),
 }
 
 impl Fetcher {
@@ -136,13 +145,108 @@ impl Fetcher {
         Self(Arc::new(Way::Here(Clients::new())))
     }
 
+    /// Fetches through the fetch service listening on `socket`.
+    pub fn service(socket: PathBuf) -> Self {
+        Self(Arc::new(Way::Service(socket)))
+    }
+
     /// GETs `ask.url`. `Err` says why not, in a few words, never with the
     /// address (it may hold a key).
     pub async fn get(&self, ask: Ask) -> Result<Answer, String> {
         match &*self.0 {
             Way::Here(clients) => clients.get(ask).await,
+            Way::Service(socket) => through(socket, ask.clamped()).await,
         }
     }
+}
+
+/// The longest request line the fetch service reads.
+const MAX_ASK: u64 = 64 * 1024;
+
+/// Sends `ask` to the fetch service on `socket` and reads its answer.
+async fn through(socket: &Path, ask: Ask) -> Result<Answer, String> {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    // The service's own timeout ends the fetch; this only covers the
+    // service not answering at all.
+    let limit = Duration::from_millis(ask.timeout_ms) + Duration::from_secs(5);
+    // JSON may spell a byte of the body in up to six.
+    let cap = ask.max_bytes * 6 + MAX_ASK;
+    let talk = async {
+        let mut s = tokio::net::UnixStream::connect(socket)
+            .await
+            .map_err(|_| "couldn't reach kite's fetch service".to_owned())?;
+        let mut line = serde_json::to_vec(&ask).map_err(|e| e.to_string())?;
+        line.push(b'\n');
+        s.write_all(&line)
+            .await
+            .map_err(|_| "kite's fetch service hung up".to_owned())?;
+        let mut buf = Vec::new();
+        (&mut s)
+            .take(cap)
+            .read_to_end(&mut buf)
+            .await
+            .map_err(|_| "kite's fetch service hung up".to_owned())?;
+        serde_json::from_slice::<Result<Answer, String>>(&buf)
+            .map_err(|_| "kite's fetch service sent something kite can't read".to_owned())?
+    };
+    tokio::time::timeout(limit, talk)
+        .await
+        .unwrap_or_else(|_| Err("it took too long".into()))
+}
+
+/// Runs the fetch service: listens on `socket` (made readable and writable
+/// by its owner and group only), and answers each connection's one
+/// request. It reads no settings and opens no database; every limit comes
+/// with the request, within [`Ask`]'s bounds.
+pub async fn serve(socket: &Path) -> anyhow::Result<()> {
+    use anyhow::Context;
+    use std::os::unix::fs::PermissionsExt;
+    // A socket left by a run that didn't stop cleanly.
+    if std::fs::symlink_metadata(socket).is_ok_and(|m| {
+        use std::os::unix::fs::FileTypeExt;
+        m.file_type().is_socket()
+    }) {
+        std::fs::remove_file(socket)?;
+    }
+    let listener = tokio::net::UnixListener::bind(socket)
+        .with_context(|| format!("listening on {}", socket.display()))?;
+    std::fs::set_permissions(socket, std::fs::Permissions::from_mode(0o660))?;
+    tracing::info!(socket = %socket.display(), version = env!("CARGO_PKG_VERSION"), "kite fetch service listening");
+    let clients = Arc::new(Clients::new());
+    loop {
+        let (stream, _) = listener.accept().await?;
+        let clients = clients.clone();
+        tokio::spawn(async move {
+            if let Err(e) = answer(&clients, stream).await {
+                tracing::warn!(error = %e, "a fetch request broke off");
+            }
+        });
+    }
+}
+
+async fn answer(clients: &Clients, stream: tokio::net::UnixStream) -> std::io::Result<()> {
+    use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+    let (r, mut w) = stream.into_split();
+    let mut line = String::new();
+    BufReader::new(r.take(MAX_ASK)).read_line(&mut line).await?;
+    let out = match serde_json::from_str::<Ask>(&line) {
+        Ok(ask) => {
+            let host = url::Url::parse(&ask.url)
+                .ok()
+                .and_then(|u| u.host_str().map(str::to_owned))
+                .unwrap_or_default();
+            let out = clients.get(ask).await;
+            match &out {
+                Ok(a) => tracing::debug!(%host, status = a.status, bytes = a.body.len(), "fetched"),
+                Err(e) => tracing::info!(%host, error = %e, "not fetched"),
+            }
+            out
+        }
+        Err(_) => Err("kite's fetch service couldn't read the request".to_owned()),
+    };
+    w.write_all(&serde_json::to_vec(&out).unwrap_or_default())
+        .await?;
+    w.shutdown().await
 }
 
 /// Two clients: one that resolves names to public addresses only, and one
@@ -655,6 +759,85 @@ pub(crate) mod tests {
         assert!(a.skipped);
         assert_eq!(a.content_type, "application/pdf");
         assert!(a.body.is_empty());
+    }
+
+    /// A fetch service on a fresh socket, as `kite fetch` runs it.
+    async fn service() -> (tempfile::TempDir, Fetcher) {
+        let dir = tempfile::tempdir().unwrap();
+        let socket = dir.path().join("fetch.sock");
+        let path = socket.clone();
+        tokio::spawn(async move { serve(&path).await.unwrap() });
+        for _ in 0..100 {
+            if socket.exists() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        (dir, Fetcher::service(socket))
+    }
+
+    #[tokio::test]
+    async fn the_fetch_service_answers_as_kite_would() {
+        let site = fake_site().await;
+        let (dir, f) = service().await;
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(dir.path().join("fetch.sock"))
+            .unwrap()
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o660);
+
+        let a = f
+            .get(ask(&format!("{site}/to?u=/page"), true))
+            .await
+            .unwrap();
+        assert_eq!(a.body, "<title>Hi</title>");
+        assert!(a.url.ends_with("/page"));
+        let err = f
+            .get(ask(&format!("{site}/page"), false))
+            .await
+            .unwrap_err();
+        assert_eq!(err, "it's on a private address");
+        let mut small = ask(&format!("{site}/big"), true);
+        small.max_bytes = 100;
+        assert!(f.get(small).await.unwrap().cut);
+    }
+
+    #[tokio::test]
+    async fn the_fetch_service_refuses_what_it_cant_read() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let (dir, _) = service().await;
+        let mut s = tokio::net::UnixStream::connect(dir.path().join("fetch.sock"))
+            .await
+            .unwrap();
+        s.write_all(b"GET / HTTP/1.1\n").await.unwrap();
+        let mut out = String::new();
+        s.read_to_string(&mut out).await.unwrap();
+        assert_eq!(
+            out,
+            r#"{"Err":"kite's fetch service couldn't read the request"}"#
+        );
+        let gone = Fetcher::service(dir.path().join("nothing.sock"));
+        assert_eq!(
+            gone.get(ask("https://a.example/", false))
+                .await
+                .unwrap_err(),
+            "couldn't reach kite's fetch service"
+        );
+    }
+
+    #[tokio::test]
+    async fn kite_reads_sources_through_the_fetch_service() {
+        let site = fake_site().await;
+        let (_dir, f) = service().await;
+        let app = crate::testutil::TestApp::new().await;
+        let mut state = app.state();
+        state.fetch = f;
+        let body =
+            crate::sources::get_text(&state, &format!("{site}/page"), Duration::from_secs(5))
+                .await
+                .unwrap();
+        assert_eq!(body, "<title>Hi</title>");
     }
 
     #[test]

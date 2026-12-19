@@ -96,6 +96,13 @@ link can't make kite reach this machine, your network or your tailnet.
 `http.max_kb` caps how much it reads, and `http.max_redirects` how many
 redirects it follows.
 
+The fetcher can also run as a service of its own, `kite fetch --socket
+PATH`, that kite reaches with `KITE_FETCHER=PATH`. It opens no database
+and reads no settings (each request carries its limits), so it can run as
+another user with no access to kite's data, and with private networks
+walled off by the system as a second guard. [docs/setup.md](docs/setup.md)
+sets it up with systemd.
+
 Kinds of source:
 
 | Kind | Config | What it reads |
@@ -201,6 +208,7 @@ signs you in and passes on who you are:
 | `KITE_USER_HEADER` | `Remote-User` (`X-Tessera-User` behind tessera) |
 | `KITE_AGENT_HEADER` | unset: the header naming an agent's token (`X-Tessera-Token`) |
 | `KITE_SCOPE_HEADER` | unset: `read` or `read-write` (`X-Tessera-Scope`) |
+| `KITE_FETCHER` | unset: kite fetches itself. A socket path: kite fetches through the fetch service listening there |
 
 ## Build and check
 
