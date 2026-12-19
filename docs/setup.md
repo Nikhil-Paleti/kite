@@ -21,10 +21,61 @@ comments at the top of `kite.service`: install the binary, add a `kite`
 user, make the proxy secret in `/etc/kite/proxy-secret`, and name yourself
 in a drop-in (`KITE_OWNER`, exactly as your login service names you).
 
+Then add its fetch service, below, before you start it:
+
 ```sh
 sudo systemctl enable --now kite
 curl -s http://127.0.0.1:8002/healthz   # ok
 ```
+
+### The fetch service
+
+Everything kite reads from other sites (feeds, the readers' APIs, shared
+pages) goes through its fetch service, `kite fetch`, from the same
+binary. `deploy/kite-fetch.service` runs it as its own `kite-fetch` user,
+with no access to kite's database, keys or `/etc/kite`, and has systemd
+drop its connections to this machine, link-local addresses, private
+networks and the shared range tailnets use (100.64.0.0/10), IPv4 and
+IPv6. kite checks every address and redirect itself as well; the unit
+is the second wall, and it holds even with `http.private_addresses` on.
+
+From the `deploy/` folder, once:
+
+```sh
+sudo useradd --system --no-create-home --shell /usr/sbin/nologin kite-fetch
+sudo install -m 644 kite-fetch.service /etc/systemd/system/kite-fetch.service
+sudo install -d /etc/systemd/system/kite.service.d
+sudo install -m 644 kite.service.d/fetch.conf /etc/systemd/system/kite.service.d/fetch.conf
+sudo systemctl daemon-reload
+```
+
+`fetch.conf` is a drop-in for `kite.service`, so your own drop-ins
+(`KITE_OWNER`) stay as they are. It makes kite start the fetch service,
+join its group to reach its socket (`/run/kite-fetch/fetch.sock`, mode
+660) and fetch only through it. The fetch service stops and starts with
+kite, so installing a new kite binary, by hand or with otto, restarts both
+on the new binary. On a server kite already runs on, install a kite with
+`kite fetch` in it first, then run the lines above and
+`sudo systemctl restart kite`. To check it:
+
+```sh
+systemctl is-active kite-fetch                              # active
+sudo journalctl -u kite | grep "fetch service"              # fetching through kite's fetch service
+```
+
+With localhost walled off, the fetch service can't use systemd-resolved's
+stub at 127.0.0.53, so it asks the DNS servers systemd-resolved itself
+uses (`/run/systemd/resolve/resolv.conf`). If one of those is on a private
+address, or you want kite to read a feed on your own network, allow just
+that address with `sudo systemctl edit kite-fetch`:
+
+```ini
+[Service]
+IPAddressAllow=192.168.1.20
+```
+
+`scripts/unit-check.sh ./kite` runs these units on a real systemd in
+Docker and checks that the wall holds.
 
 ## 3. Put it behind your login
 
@@ -109,3 +160,5 @@ Build a new binary, then:
 ```sh
 sudo install -m 755 kite /usr/local/bin/kite && sudo systemctl restart kite
 ```
+
+Restarting kite restarts its fetch service too.
