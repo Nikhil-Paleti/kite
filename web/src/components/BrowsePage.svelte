@@ -9,7 +9,7 @@
 </script>
 
 <div class="page">
-  <PageHeader class="flush" title="More" />
+  <PageHeader size="lg" class="flush" title="More" />
   <nav class="places" aria-label="Places">
     <Nav {router} {counts} />
   </nav>

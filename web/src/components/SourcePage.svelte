@@ -156,7 +156,7 @@
   {:else if !source || !form}
     <SkeletonRows count={5} description />
   {:else}
-    <PageHeader class="flush" title={source.name === source.kind ? kindName(source.kind) : source.name} description={kind?.about}>
+    <PageHeader size="lg" class="flush" title={source.name === source.kind ? kindName(source.kind) : source.name} description={kind?.about}>
       {#snippet actions()}
         {#if shared}
           <Button variant="primary" onclick={() => (adding = true)}>

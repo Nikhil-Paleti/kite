@@ -178,7 +178,7 @@
 </script>
 
 <div class="page">
-  <PageHeader title={heading[0]} description={heading[1]}>
+  <PageHeader size="lg" title={heading[0]} description={heading[1]}>
     {#snippet actions()}
       <Button variant="ghost" label="Refresh" onclick={() => void load(false)}>
         {#snippet icon()}<Icon name="refresh" />{/snippet}

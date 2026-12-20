@@ -140,7 +140,7 @@
 </script>
 
 <div class="page">
-  <PageHeader
+  <PageHeader size="lg"
     class="flush"
     title="Interests"
     description="Drag them into order. The top one counts most in Today. Analysis reads each one's why to judge what fits."

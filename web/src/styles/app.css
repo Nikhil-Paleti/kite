@@ -19,7 +19,6 @@
 }
 
 :root {
-  --sidebar-width: 248px;
   --feed-width: 760px;
 }
 
@@ -29,7 +28,7 @@ body {
 }
 
 body {
-  background: var(--mica-bg-subtle);
+  background: var(--mica-frame);
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior: none;
 }
@@ -38,20 +37,16 @@ body {
   height: 100%;
 }
 
-/*
- * mica's PageHeader paints its own background and a bottom line, made for
- * pages that sit on mica's base colour. kite's pages sit on the raised
- * surface, so that background showed as a darker box behind every title.
- * Here the title, description and actions sit straight on the page.
- */
-.mica-page-header {
-  background: transparent;
-  border-bottom: 0;
-}
-
 /* On pages whose content (cards, fields) has no padding of its own, the
    header's text lines up with the content's left edge. */
 .mica-page-header.flush .mica-page-header-bar,
 .mica-page-header.flush .mica-page-header-below {
   padding-inline: 0;
+}
+
+/* mica's large page header sets its text in 24px, and kite's lists set
+   their rows in 16px, so a header over a list lines up with its rows. */
+.mica-page-header.lg:not(.flush) .mica-page-header-bar,
+.mica-page-header.lg:not(.flush) .mica-page-header-below {
+  padding-inline: var(--mica-space-4);
 }

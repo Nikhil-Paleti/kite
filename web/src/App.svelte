@@ -1,7 +1,8 @@
 <script lang="ts">
-  // The app window: the sidebar of places on the left and the screen beside
-  // it. Phones get a tab bar at the bottom instead.
-  import { Icon, Sidebar, TabBar, Toaster, type IconName, type Tab } from 'mica';
+  // The app window: mica's app frame, with the sidebar of places on it and
+  // the screen beside it as a panel. Phones get a tab bar at the bottom
+  // instead.
+  import { Icon, Panel, Sidebar, TabBar, Toaster, type IconName, type Tab } from 'mica';
   import { MediaQuery } from 'svelte/reactivity';
   import BrowsePage from './components/BrowsePage.svelte';
   import FeedPage from './components/FeedPage.svelte';
@@ -44,6 +45,28 @@
     saved: { page: 'feed', view: 'saved' },
     ideas: { page: 'ideas' },
   };
+  /** The screen's name, for its panel. */
+  const screenName = $derived.by(() => {
+    const r = router.route;
+    switch (r.page) {
+      case 'feed':
+        return r.view === 'today' ? 'Today' : r.view === 'saved' ? 'Saved' : 'Feed';
+      case 'ideas':
+        return 'Ideas';
+      case 'interests':
+        return 'Interests';
+      case 'sources':
+      case 'source':
+        return 'Sources';
+      case 'share':
+        return 'Share a link';
+      case 'settings':
+        return 'Settings';
+      default:
+        return 'More';
+    }
+  });
+
   const tab = $derived.by((): TabName => {
     const r = router.route;
     if (r.page === 'feed' && r.view === 'today') return 'today';
@@ -94,7 +117,7 @@
     </TabBar>
   </div>
 {:else}
-  <div class="window">
+  <div class="window mica-frame">
     <Sidebar label="kite">
       {#snippet header()}
         <div class="brand">
@@ -105,24 +128,19 @@
       <Nav {router} {counts} part="places" />
       {#snippet footer()}<Nav {router} {counts} part="settings" />{/snippet}
     </Sidebar>
-    <main class="body">{@render screen()}</main>
+    <Panel element="div" role="main" label={screenName} padded={false} class="screen">
+      {@render screen()}
+    </Panel>
   </div>
 {/if}
 
 <Toaster position={phone.current ? 'top' : 'bottom-end'} />
 
 <style>
-  .window {
-    display: grid;
-    grid-template-columns: var(--sidebar-width) 1fr;
-    height: 100%;
-  }
-  /* As in slate: the sidebar sits on mica's subtle background and the
-     page on its raised surface, so lists and messages sit on the page
-     itself rather than in a box sunk into grey. */
-  .window .body {
-    overflow-y: auto;
-    background: var(--mica-raised);
+  /* The screen takes the room the sidebar leaves; mica's frame sets it in
+     as a panel. */
+  .window :global(.screen) {
+    flex: 1;
   }
   .brand,
   .top {
@@ -137,7 +155,7 @@
   }
   .phone {
     min-height: 100%;
-    background: var(--mica-raised);
+    background: var(--mica-panel);
     padding-top: env(safe-area-inset-top);
     /* Room for the floating tab bar. */
     padding-bottom: calc(env(safe-area-inset-bottom) + 88px);

@@ -77,7 +77,7 @@
 </script>
 
 <div class="page">
-  <PageHeader class="flush" title="Ideas" description="Things to try, made each week from what you follow.">
+  <PageHeader size="lg" class="flush" title="Ideas" description="Things to try, made each week from what you follow.">
     {#snippet actions()}
       <Button loading={making} onclick={() => void makeNow()}>Make ideas now</Button>
     {/snippet}

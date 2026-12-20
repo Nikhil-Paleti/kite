@@ -17,7 +17,7 @@
 </script>
 
 <div class="page">
-  <PageHeader
+  <PageHeader size="lg"
     title="Sources"
     description="Where kite finds items. Each source feeds the interests you pick, on its own schedule."
   >

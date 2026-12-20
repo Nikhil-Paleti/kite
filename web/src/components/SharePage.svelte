@@ -61,7 +61,7 @@
       {/snippet}
     </EmptyState>
   {:else}
-    <PageHeader
+    <PageHeader size="lg"
       title="Add a link"
       description="It goes into Shared and is matched to your interests like anything kite finds. Save it from there if you want to keep it."
     />
