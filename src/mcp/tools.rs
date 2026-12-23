@@ -53,8 +53,9 @@ pub const TOOLS: &[Tool] = &[
         title: "List interests",
         description: "Lists the interests the owner switched on, the one they rank highest \
         first: id, name, rank (1 matters most), why it matters, how many items wait to be \
-        analyzed, and feedback: titles the owner gave a thumbs up or down under it.",
-        schema: no_args,
+        analyzed, and feedback: titles the owner gave a thumbs up or down under it. With all \
+        true it lists the switched-off ones too, each with on.",
+        schema: list_interests_schema,
         writes: false,
     },
     Tool {
@@ -158,6 +159,41 @@ pub const TOOLS: &[Tool] = &[
         description: "Lists ideas newest first. state: open (default), dismissed or all. Check the open ones before saving more, so you don't repeat one.",
         schema: list_ideas_schema,
         writes: false,
+    },
+    Tool {
+        name: "add_interest",
+        title: "Add an interest",
+        description: "Adds an interest, switched on and ranked last: name (80 characters at \
+        most, not one the owner already has) and why it matters to the owner (needed: \
+        analysis reads it). Only do this when the owner asks.",
+        schema: add_interest_schema,
+        writes: true,
+    },
+    Tool {
+        name: "change_interest",
+        title: "Change an interest",
+        description: "Changes an interest by id: on (switch it on or off; kite reads, \
+        analyzes and makes ideas only for ones that are on), name or why. Leave out what \
+        shouldn't change. Only do this when the owner asks.",
+        schema: change_interest_schema,
+        writes: true,
+    },
+    Tool {
+        name: "rank_interests",
+        title: "Rank interests",
+        description: "Puts the interests in the owner's order: ids lists every interest \
+        (list_interests with all true) once, the one that matters most first. Only do this \
+        when the owner asks.",
+        schema: rank_interests_schema,
+        writes: true,
+    },
+    Tool {
+        name: "remove_interest",
+        title: "Remove an interest",
+        description: "Removes an interest by id. kite keeps it out of sight rather than \
+        deleting it, so what was found for it stays. Only do this when the owner asks.",
+        schema: id_text_schema,
+        writes: true,
     },
     Tool {
         name: "list_settings",
@@ -335,6 +371,62 @@ fn save_ideas_schema() -> Value {
     })
 }
 
+fn list_interests_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "all": { "type": "boolean", "description": "Include interests switched off." },
+        },
+        "additionalProperties": false,
+    })
+}
+
+fn add_interest_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "name": { "type": "string" },
+            "why": { "type": "string" },
+        },
+        "required": ["name", "why"],
+        "additionalProperties": false,
+    })
+}
+
+fn change_interest_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "id": { "type": "string" },
+            "on": { "type": "boolean" },
+            "name": { "type": "string" },
+            "why": { "type": "string" },
+        },
+        "required": ["id"],
+        "additionalProperties": false,
+    })
+}
+
+fn rank_interests_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "ids": { "type": "array", "items": { "type": "string" } },
+        },
+        "required": ["ids"],
+        "additionalProperties": false,
+    })
+}
+
+fn id_text_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": { "id": { "type": "string" } },
+        "required": ["id"],
+        "additionalProperties": false,
+    })
+}
+
 fn change_settings_schema() -> Value {
     json!({
         "type": "object",
@@ -454,7 +546,11 @@ async fn run(state: &AppState, caller: &Caller, name: &str, args: Value) -> Tool
         "week_items" => week_items(state, args).await,
         "save_ideas" => save_ideas(state, caller, args).await,
         "list_ideas" => list_ideas(state, args).await,
-        "list_interests" => list_interests(state).await,
+        "list_interests" => list_interests(state, args).await,
+        "add_interest" => add_interest(state, args).await,
+        "change_interest" => change_interest(state, args).await,
+        "rank_interests" => rank_interests(state, args).await,
+        "remove_interest" => remove_interest(state, args).await,
         "list_items" => list_items(state, args).await,
         "get_item" => get_item(state, args).await,
         "list_settings" => list_settings(state).await,
@@ -501,14 +597,24 @@ async fn change_settings(state: &AppState, args: Value) -> ToolResult {
     list_settings(state).await
 }
 
-async fn list_interests(state: &AppState) -> ToolResult {
+/// An optional true or false argument.
+pub fn bool_arg(args: &Value, key: &str) -> Result<Option<bool>, ToolError> {
+    match &args[key] {
+        Value::Null => Ok(None),
+        Value::Bool(b) => Ok(Some(*b)),
+        _ => Err(ToolError(format!("{key} takes true or false"))),
+    }
+}
+
+async fn list_interests(state: &AppState, args: Value) -> ToolResult {
+    let all = bool_arg(&args, "all")?.unwrap_or(false);
     Ok(state
         .db
         .call(move |c| {
             let per_side = crate::settings::int(c, "analysis.feedback_examples")?;
             let interests: Vec<Value> = crate::interests::list(c)?
                 .into_iter()
-                .filter(|i| i["on"] == true)
+                .filter(|i| all || i["on"] == true)
                 .map(|mut i| {
                     let id = i["id"].as_str().unwrap_or_default().to_owned();
                     let waiting: i64 = c.query_row(
@@ -519,7 +625,7 @@ async fn list_interests(state: &AppState) -> ToolResult {
                     )?;
                     i["unscored"] = json!(waiting);
                     i["feedback"] = items::feedback_examples(c, &id, per_side)?;
-                    if let Some(o) = i.as_object_mut() {
+                    if !all && let Some(o) = i.as_object_mut() {
                         o.remove("on");
                     }
                     Ok(i)
@@ -528,6 +634,70 @@ async fn list_interests(state: &AppState) -> ToolResult {
             Ok(json!({ "interests": interests }))
         })
         .await?)
+}
+
+fn need_str(args: &Value, key: &str, tool: &str) -> Result<String, ToolError> {
+    str_arg(args, key)?
+        .map(str::to_owned)
+        .ok_or_else(|| ToolError(format!("{tool} needs {key}")))
+}
+
+async fn add_interest(state: &AppState, args: Value) -> ToolResult {
+    let name = need_str(&args, "name", "add_interest")?;
+    let why = need_str(&args, "why", "add_interest")?;
+    let got = state
+        .db
+        .call(move |c| {
+            Ok(
+                match crate::interests::add(c, &name, &why, crate::now_ms()) {
+                    Ok(id) => Ok(crate::interests::one(c, &id)?.unwrap_or_default()),
+                    Err(e) => Err(e),
+                },
+            )
+        })
+        .await??;
+    Ok(got)
+}
+
+async fn change_interest(state: &AppState, args: Value) -> ToolResult {
+    let id = need_str(&args, "id", "change_interest")?;
+    let on = bool_arg(&args, "on")?;
+    let name = str_arg(&args, "name")?.map(str::to_owned);
+    let why = str_arg(&args, "why")?.map(str::to_owned);
+    Ok(state
+        .db
+        .call(move |c| {
+            Ok(crate::interests::change(
+                c,
+                &id,
+                on,
+                name.as_deref(),
+                why.as_deref(),
+            ))
+        })
+        .await??)
+}
+
+async fn rank_interests(state: &AppState, args: Value) -> ToolResult {
+    let ids: Vec<String> = serde_json::from_value(args["ids"].clone())
+        .map_err(|_| ToolError("rank_interests needs ids: a list of interest ids".into()))?;
+    Ok(state
+        .db
+        .call(move |c| {
+            Ok(match crate::interests::rank(c, &ids) {
+                Ok(()) => Ok(json!({ "interests": crate::interests::list(c)? })),
+                Err(e) => Err(e),
+            })
+        })
+        .await??)
+}
+
+async fn remove_interest(state: &AppState, args: Value) -> ToolResult {
+    let id = need_str(&args, "id", "remove_interest")?;
+    Ok(state
+        .db
+        .call(move |c| Ok(crate::interests::remove(c, &id)))
+        .await??)
 }
 
 async fn list_items(state: &AppState, args: Value) -> ToolResult {
@@ -961,6 +1131,60 @@ mod tests {
         let (err, got) = tool(&app, "save_ideas", idea).await;
         assert!(err);
         assert!(got.to_string().contains("ideas.by setting is api"), "{got}");
+    }
+
+    #[tokio::test]
+    async fn manages_interests() {
+        let app = app_with_items().await;
+        let (err, got) = tool(
+            &app,
+            "add_interest",
+            json!({ "name": "Bazel", "why": "Builds at work" }),
+        )
+        .await;
+        assert!(!err, "{got}");
+        assert_eq!(got["rank"], 4, "added last");
+        let bazel = got["id"].as_str().unwrap().to_owned();
+        let (err, got) = tool(&app, "add_interest", json!({ "name": "bazel", "why": "x" })).await;
+        assert!(
+            err && got.as_str().unwrap().contains("already have"),
+            "{got}"
+        );
+        let (err, got) = tool(&app, "add_interest", json!({ "name": "Go" })).await;
+        assert!(err && got.as_str().unwrap().contains("needs why"), "{got}");
+
+        let (err, got) = tool(
+            &app,
+            "change_interest",
+            json!({ "id": "chess", "on": true, "why": "Weekend games" }),
+        )
+        .await;
+        assert!(!err, "{got}");
+        assert_eq!(
+            (got["on"].clone(), got["why"].clone()),
+            (json!(true), json!("Weekend games"))
+        );
+        let (err, got) = tool(&app, "change_interest", json!({ "id": "nope", "on": true })).await;
+        assert!(err && got == "kite has no such interest", "{got}");
+
+        let (_, got) = tool(&app, "list_interests", json!({ "all": true })).await;
+        assert_eq!(got["interests"].as_array().unwrap().len(), 4);
+        let order = json!({ "ids": [bazel, "rust", "gpu", "chess"] });
+        let (err, got) = tool(&app, "rank_interests", order).await;
+        assert!(!err, "{got}");
+        assert_eq!(got["interests"][0]["name"], "Bazel");
+        let (err, got) = tool(&app, "rank_interests", json!({ "ids": ["rust"] })).await;
+        assert!(
+            err && got.as_str().unwrap().contains("every interest once"),
+            "{got}"
+        );
+
+        let (err, got) = tool(&app, "remove_interest", json!({ "id": "chess" })).await;
+        assert!(!err, "{got}");
+        let (_, got) = tool(&app, "list_interests", json!({ "all": true })).await;
+        assert_eq!(got["interests"].as_array().unwrap().len(), 3);
+        let (_, got) = tool(&app, "list_interests", json!({})).await;
+        assert!(got["interests"][0].get("on").is_none(), "{got}");
     }
 
     #[tokio::test]

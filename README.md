@@ -177,7 +177,8 @@ read tools.
 
 | Tool | Does |
 |---|---|
-| `list_interests` | Active interests with why, how many items wait, and thumbs up/down titles |
+| `list_interests` | Active interests with why, how many items wait, and thumbs up/down titles; `all` adds the ones switched off |
+| `add_interest`, `change_interest`, `rank_interests`, `remove_interest` | Interests as the Interests page manages them: add, switch on or off, rename, change why, rank, remove |
 | `list_items` | Items newest first, by state (`unscored`: not analyzed yet; `unread`, `saved`, `hidden`, `all`), interest, kind or time |
 | `get_item` | One item in full |
 | `next_batch` | Takes a batch of items waiting for analysis, with their interests and your thumbs up/down; nobody else gets them until it's saved or runs out |

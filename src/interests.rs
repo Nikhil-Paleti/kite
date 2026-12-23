@@ -103,7 +103,7 @@ pub fn list(c: &Connection) -> rusqlite::Result<Vec<Value>> {
 }
 
 /// One interest as `GET /api/interests` shows it.
-fn one(c: &Connection, id: &str) -> rusqlite::Result<Option<Value>> {
+pub fn one(c: &Connection, id: &str) -> rusqlite::Result<Option<Value>> {
     Ok(list(c)?.into_iter().find(|i| i["id"] == id))
 }
 
@@ -231,6 +231,60 @@ async fn add_route(State(state): State<AppState>, Json(body): Json<New>) -> ApiR
     Ok(Json(got))
 }
 
+/// Switches an interest on or off, or renames it or changes its why;
+/// whatever is `None` stays. Returns it as `GET /api/interests` shows it.
+pub fn change(
+    c: &mut Connection,
+    id: &str,
+    on: Option<bool>,
+    name: Option<&str>,
+    why: Option<&str>,
+) -> Result<Value, ApiError> {
+    if !exists(c, id)? {
+        return Err(missing());
+    }
+    let name = name.map(clean_name).transpose()?;
+    let why = why.map(clean_why).transpose()?;
+    if let Some(name) = &name
+        && taken(c, name, id)?
+    {
+        return Err(ApiError::BadRequest(format!(
+            "you already have an interest named {name}"
+        )));
+    }
+    let tx = c.transaction()?;
+    if let Some(on) = on {
+        tx.execute(
+            "UPDATE interests SET enabled = ?2 WHERE id = ?1",
+            params![id, on],
+        )?;
+    }
+    if let Some(name) = name {
+        tx.execute(
+            "UPDATE interests SET name = ?2 WHERE id = ?1",
+            params![id, name],
+        )?;
+    }
+    if let Some(why) = why {
+        tx.execute(
+            "UPDATE interests SET why = ?2 WHERE id = ?1",
+            params![id, why],
+        )?;
+    }
+    tx.commit()?;
+    Ok(one(c, id)?.unwrap_or_default())
+}
+
+/// Removes an interest: kept out of sight, not deleted, so what kite found
+/// for it isn't orphaned.
+pub fn remove(c: &Connection, id: &str) -> Result<Value, ApiError> {
+    if !exists(c, id)? {
+        return Err(missing());
+    }
+    c.execute("UPDATE interests SET gone = 1 WHERE id = ?1", [id])?;
+    Ok(json!({ "id": id, "removed": true }))
+}
+
 async fn change_route(
     State(state): State<AppState>,
     Path(id): Path<String>,
@@ -239,45 +293,13 @@ async fn change_route(
     let got = state
         .db
         .call(move |c| {
-            if !exists(c, &id)? {
-                return Ok(Err(missing()));
-            }
-            let name = match body.name.as_deref().map(clean_name).transpose() {
-                Ok(n) => n,
-                Err(e) => return Ok(Err(e)),
-            };
-            let why = match body.why.as_deref().map(clean_why).transpose() {
-                Ok(w) => w,
-                Err(e) => return Ok(Err(e)),
-            };
-            if let Some(name) = &name
-                && taken(c, name, &id)?
-            {
-                return Ok(Err(ApiError::BadRequest(format!(
-                    "you already have an interest named {name}"
-                ))));
-            }
-            let tx = c.transaction()?;
-            if let Some(on) = body.on {
-                tx.execute(
-                    "UPDATE interests SET enabled = ?2 WHERE id = ?1",
-                    params![id, on],
-                )?;
-            }
-            if let Some(name) = name {
-                tx.execute(
-                    "UPDATE interests SET name = ?2 WHERE id = ?1",
-                    params![id, name],
-                )?;
-            }
-            if let Some(why) = why {
-                tx.execute(
-                    "UPDATE interests SET why = ?2 WHERE id = ?1",
-                    params![id, why],
-                )?;
-            }
-            tx.commit()?;
-            Ok(Ok(one(c, &id)?.unwrap_or_default()))
+            Ok(change(
+                c,
+                &id,
+                body.on,
+                body.name.as_deref(),
+                body.why.as_deref(),
+            ))
         })
         .await??;
     Ok(Json(got))
@@ -287,17 +309,8 @@ async fn remove_route(
     State(state): State<AppState>,
     Path(id): Path<String>,
 ) -> ApiResult<Json<Value>> {
-    state
-        .db
-        .call(move |c| {
-            if !exists(c, &id)? {
-                return Ok(Err(missing()));
-            }
-            c.execute("UPDATE interests SET gone = 1 WHERE id = ?1", [&id])?;
-            Ok(Ok(serde_json::json!({ "id": id, "removed": true })))
-        })
-        .await?
-        .map(Json)
+    let got = state.db.call(move |c| Ok(remove(c, &id))).await??;
+    Ok(Json(got))
 }
 
 #[cfg(test)]
