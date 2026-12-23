@@ -292,10 +292,6 @@
   .gap {
     flex: 1;
   }
-  /* mica's lists sit 16px in from the page's sides. */
-  .list {
-    padding: 0 var(--mica-space-4);
-  }
   .anywhere p {
     margin: 0 0 var(--mica-space-2);
     color: var(--mica-on-surface-variant);
