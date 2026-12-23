@@ -11,7 +11,6 @@
     ListRow,
     RelativeTime,
     SkeletonRows,
-    Subhead,
     Switch,
     toast,
   } from 'mica';
@@ -114,14 +113,12 @@
 </script>
 
 <section class="sources">
-  <Subhead class="sources-head" {title}>
-    {#snippet actions()}
-      <Button size="sm" onclick={() => (dialog = true)} disabled={!data}>
-        {#snippet icon()}<Icon name="plus" size="sm" />{/snippet}
-        Add source
-      </Button>
-    {/snippet}
-  </Subhead>
+  {#snippet add()}
+    <Button size="sm" onclick={() => (dialog = true)} disabled={!data}>
+      {#snippet icon()}<Icon name="plus" size="sm" />{/snippet}
+      Add source
+    </Button>
+  {/snippet}
 
   {#if error}
     <EmptyState title="Couldn't load sources" description={error}>
@@ -130,10 +127,12 @@
   {:else if !data}
     <SkeletonRows count={4} description end />
   {:else if shown.length === 0}
-    <EmptyState variant="inline" title="No sources here yet" description={empty} />
+    <EmptyState variant="inline" title="No sources here yet" description={empty}>
+      {#snippet action()}{@render add()}{/snippet}
+    </EmptyState>
   {:else}
     <div class="list">
-      <ListGroup collapsible={false}>
+      <ListGroup {title} collapsible={false} actions={add}>
         {#each shown as s (s.id)}
           <ListRow href={href(s)} onclick={(e) => onopen(s, e)} muted={!s.enabled}>
             {s.name === s.kind ? kindName(s.kind) : s.name}
@@ -199,10 +198,6 @@
 {/if}
 
 <style>
-  /* The header starts where the rows' text does, as mica's lists do. */
-  :global(.sources-head) {
-    padding-inline: var(--mica-space-4);
-  }
   /* mica's lists sit 16px in from the page's sides. */
   .list {
     padding: 0 var(--mica-space-4);
