@@ -264,11 +264,17 @@ pub fn routes() -> Router<AppState> {
 }
 
 async fn run_now(State(state): State<AppState>) -> ApiResult<Json<Value>> {
-    match analyze_once(&state).await {
+    Ok(Json(run(&state).await?))
+}
+
+/// Runs kite's own analysis through the API now, then shows how analysis
+/// stands.
+pub async fn run(state: &AppState) -> ApiResult<Value> {
+    match analyze_once(state).await {
         Ok(None) => Err(ApiError::BadRequest(
             "set analysis.endpoint_url for kite to analyze items itself".into(),
         )),
-        Ok(Some(_)) | Err(_) => analysis::show(State(state)).await,
+        Ok(Some(_)) | Err(_) => analysis::status_now(state).await,
     }
 }
 

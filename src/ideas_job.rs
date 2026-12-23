@@ -176,13 +176,18 @@ pub fn routes() -> Router<AppState> {
 }
 
 async fn run_now(State(state): State<AppState>) -> ApiResult<Json<Value>> {
-    match ideas_once(&state).await {
+    Ok(Json(run(&state).await?))
+}
+
+/// Makes ideas through the API now, and says how the run went.
+pub async fn run(state: &AppState) -> ApiResult<Value> {
+    match ideas_once(state).await {
         Ok(None) => Err(ApiError::BadRequest(
             "kite makes ideas itself only when Who makes ideas (ideas.by, under Settings, Ideas) is kite, through the API".into(),
         )),
         Ok(Some(_)) | Err(_) => {
             let last = state.db.call(|c| Ok(last_job(c, JOB)?)).await?;
-            Ok(Json(json!({ "last_run": last })))
+            Ok(json!({ "last_run": last }))
         }
     }
 }

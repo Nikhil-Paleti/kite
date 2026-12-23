@@ -244,21 +244,31 @@ pub fn routes() -> Router<AppState> {
 
 /// The counts, and how kite's own analysis through an API stands.
 pub async fn show(State(state): State<AppState>) -> ApiResult<Json<Value>> {
-    let body = state
+    Ok(Json(status_now(&state).await?))
+}
+
+/// How many items wait, are taken or are analyzed, and how kite's own
+/// analysis through an API stands.
+pub async fn status_now(state: &AppState) -> ApiResult<Value> {
+    Ok(state
         .db
         .call(|c| {
             let mut body = counts(c, now_ms())?;
             body["api"] = crate::analyzer::status(c)?;
             Ok(body)
         })
-        .await?;
-    Ok(Json(body))
+        .await?)
 }
 
 async fn analyze_again(
     State(state): State<AppState>,
     Path(id): Path<i64>,
 ) -> ApiResult<Json<Value>> {
+    Ok(Json(analyze_item_again(&state, id).await?))
+}
+
+/// Puts an item back in the queue to be analyzed again, and returns it.
+pub async fn analyze_item_again(state: &AppState, id: i64) -> ApiResult<Value> {
     let item = state
         .db
         .call(move |c| {
@@ -268,8 +278,7 @@ async fn analyze_again(
             Ok(items::get(c, id)?)
         })
         .await?;
-    item.map(Json)
-        .ok_or_else(|| ApiError::NotFound("no such item".into()))
+    item.ok_or_else(|| ApiError::NotFound("no such item".into()))
 }
 
 #[cfg(test)]

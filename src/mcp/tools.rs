@@ -197,6 +197,59 @@ pub const TOOLS: &[Tool] = &[
         writes: true,
     },
     Tool {
+        name: "analysis_status",
+        title: "Show how analysis stands",
+        description: "Counts items waiting to be analyzed, held by an analyzer, and \
+        analyzed, and shows how kite's own analysis through an API stands: whether it's \
+        set up, how many items it analyzed today out of analysis.daily_items, and its last \
+        run.",
+        schema: no_args,
+        writes: false,
+    },
+    Tool {
+        name: "analyze_again",
+        title: "Analyze an item again",
+        description: "Puts an item, by id, back in the queue so it's analyzed again under \
+        each of its interests. Only do this when the owner asks.",
+        schema: get_item_schema,
+        writes: true,
+    },
+    Tool {
+        name: "run_analysis",
+        title: "Run kite's analysis now",
+        description: "Has kite analyze waiting items now through the API set under analysis \
+        (analysis.endpoint_url), as the Run now button does, then shows how analysis \
+        stands. Refused when no API is set. This spends the owner's API budget, so only do \
+        it when the owner asks.",
+        schema: no_args,
+        writes: true,
+    },
+    Tool {
+        name: "dismiss_idea",
+        title: "Set an idea aside",
+        description: "Sets an idea aside by id, as the Ideas page's Set aside does. Only do \
+        this when the owner asks.",
+        schema: get_item_schema,
+        writes: true,
+    },
+    Tool {
+        name: "restore_idea",
+        title: "Bring an idea back",
+        description: "Brings an idea that was set aside back to the open ones, by id. Only \
+        do this when the owner asks.",
+        schema: get_item_schema,
+        writes: true,
+    },
+    Tool {
+        name: "run_ideas",
+        title: "Make ideas now",
+        description: "Has kite make ideas now through the API set under analysis, as the \
+        Ideas settings' Run now does. Refused unless ideas.by is api. This spends the \
+        owner's API budget, so only do it when the owner asks.",
+        schema: no_args,
+        writes: true,
+    },
+    Tool {
         name: "read_feed",
         title: "Read the feed",
         description: "Reads the feed as the owner sees it in the app. view: today (default: \
@@ -672,6 +725,21 @@ async fn run(state: &AppState, caller: &Caller, name: &str, args: Value) -> Tool
     match name {
         "next_batch" => next_batch(state, caller, args).await,
         "save_analysis" => save_analysis(state, caller, args).await,
+        "analysis_status" => Ok(crate::analysis::status_now(state).await?),
+        "analyze_again" => {
+            let id = need_id(&args, "analyze_again")?;
+            Ok(crate::analysis::analyze_item_again(state, id).await?)
+        }
+        "run_analysis" => Ok(crate::analyzer::run(state).await?),
+        "dismiss_idea" => {
+            let id = need_id(&args, "dismiss_idea")?;
+            Ok(crate::ideas::set_dismissed(state, id, true).await?)
+        }
+        "restore_idea" => {
+            let id = need_id(&args, "restore_idea")?;
+            Ok(crate::ideas::set_dismissed(state, id, false).await?)
+        }
+        "run_ideas" => Ok(crate::ideas_job::run(state).await?),
         "read_feed" => read_feed(state, args).await,
         "feed_counts" => feed_counts(state).await,
         "share_link" => share_link(state, args).await,
@@ -1514,6 +1582,51 @@ mod tests {
             err && got.as_str().unwrap().contains("http or https"),
             "{got}"
         );
+    }
+
+    #[tokio::test]
+    async fn runs_analysis_and_ideas() {
+        let app = app_with_items().await;
+        let (err, got) = tool(&app, "analysis_status", json!({})).await;
+        assert!(!err, "{got}");
+        assert_eq!(got["waiting"], 2);
+        assert_eq!(got["api"]["ready"], false);
+        let (err, got) = tool(&app, "run_analysis", json!({})).await;
+        assert!(
+            err && got.as_str().unwrap().contains("analysis.endpoint_url"),
+            "{got}"
+        );
+        let (err, got) = tool(&app, "run_ideas", json!({})).await;
+        assert!(err && got.as_str().unwrap().contains("ideas.by"), "{got}");
+
+        let (_, got) = tool(&app, "list_items", json!({ "interest": "rust" })).await;
+        let id = got["items"][0]["id"].as_i64().unwrap();
+        analyze(&app, id, 7.0).await;
+        let (err, got) = tool(&app, "analyze_again", json!({ "id": id })).await;
+        assert!(!err, "{got}");
+        assert!(got["interests"][0]["score"].is_null(), "{got}");
+        let (err, got) = tool(&app, "analyze_again", json!({ "id": 999 })).await;
+        assert!(err && got == "no such item", "{got}");
+
+        app.state_db(|c| {
+            c.execute(
+                "INSERT INTO ideas (interest_id, title, body, items, made_by, created_at)
+                 VALUES ('rust', 'Try it', '', '[]', 'dev', 1)",
+                [],
+            )
+            .unwrap();
+        })
+        .await;
+        let (_, got) = tool(&app, "list_ideas", json!({})).await;
+        let idea = got["ideas"][0]["id"].clone();
+        let (err, got) = tool(&app, "dismiss_idea", json!({ "id": idea })).await;
+        assert!(!err, "{got}");
+        let (_, got) = tool(&app, "list_ideas", json!({})).await;
+        assert_eq!(got["ideas"].as_array().unwrap().len(), 0);
+        let (err, _) = tool(&app, "restore_idea", json!({ "id": idea })).await;
+        assert!(!err);
+        let (_, got) = tool(&app, "list_ideas", json!({})).await;
+        assert_eq!(got["ideas"].as_array().unwrap().len(), 1);
     }
 
     #[tokio::test]

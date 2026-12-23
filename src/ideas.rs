@@ -226,12 +226,12 @@ async fn list_route(
     Ok(Json(json!({ "ideas": ideas })))
 }
 
-async fn set_dismissed(state: AppState, id: i64, on: bool) -> ApiResult<Json<Value>> {
+/// Sets an idea aside (`on`) or brings it back, and returns it.
+pub async fn set_dismissed(state: &AppState, id: i64, on: bool) -> ApiResult<Value> {
     state
         .db
         .call(move |c| Ok(dismiss(c, id, on, now_ms())?))
         .await?
-        .map(Json)
         .ok_or_else(|| ApiError::NotFound("no such idea".into()))
 }
 
@@ -239,14 +239,14 @@ async fn dismiss_route(
     State(state): State<AppState>,
     Path(id): Path<i64>,
 ) -> ApiResult<Json<Value>> {
-    set_dismissed(state, id, true).await
+    Ok(Json(set_dismissed(&state, id, true).await?))
 }
 
 async fn undismiss_route(
     State(state): State<AppState>,
     Path(id): Path<i64>,
 ) -> ApiResult<Json<Value>> {
-    set_dismissed(state, id, false).await
+    Ok(Json(set_dismissed(&state, id, false).await?))
 }
 
 #[cfg(test)]

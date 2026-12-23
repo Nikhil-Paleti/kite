@@ -193,6 +193,11 @@ read tools.
 | `week_items` | An interest's best-scored items from the last `ideas.week_days` days |
 | `save_ideas` | Saves ideas drawn from those items |
 | `list_ideas` | Open or set-aside ideas |
+| `dismiss_idea`, `restore_idea` | Sets an idea aside or brings it back |
+| `run_ideas` | Makes ideas now through your API, when `ideas.by` is `api` |
+| `analysis_status` | How many items wait, are held or are analyzed, and how analysis through your API stands |
+| `analyze_again` | Puts an item back in the queue to be analyzed again |
+| `run_analysis` | Analyzes waiting items now through your API |
 | `list_settings` | Every setting with what it's for; keys show only whether they're set |
 | `change_settings` | Changes settings, all or none; keys can be set but never read back |
 
