@@ -257,7 +257,7 @@
     padding: var(--mica-space-4);
   }
   .list {
-    border-top: 1px solid var(--mica-line);
+    border-top: 1px solid var(--mica-outline-variant);
   }
   .filters {
     display: flex;
@@ -267,8 +267,8 @@
   }
   .note {
     margin: var(--mica-space-2) 0;
-    color: var(--mica-text-2);
-    font: var(--mica-type-small);
+    color: var(--mica-on-surface-variant);
+    font: var(--mica-type-body-medium);
   }
   .more {
     display: flex;

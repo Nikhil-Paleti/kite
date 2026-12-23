@@ -54,7 +54,7 @@
     display: flex;
     gap: var(--mica-space-4);
     padding: var(--mica-space-4);
-    border-bottom: 1px solid var(--mica-line);
+    border-bottom: 1px solid var(--mica-outline-variant);
   }
   .pic {
     flex: 0 0 168px;
@@ -68,7 +68,7 @@
     gap: var(--mica-space-1);
   }
   .title {
-    color: var(--mica-text);
+    color: var(--mica-on-surface);
     font-weight: 600;
     font-size: var(--mica-font-size-lg);
     text-decoration: none;
@@ -78,7 +78,7 @@
     text-decoration: underline;
   }
   .read .title {
-    color: var(--mica-text-2);
+    color: var(--mica-on-surface-variant);
     font-weight: 500;
   }
   .meta,
@@ -88,7 +88,7 @@
     align-items: center;
     gap: var(--mica-space-1);
     margin: 0;
-    color: var(--mica-text-3);
+    color: var(--mica-on-surface-variant);
     font-size: var(--mica-font-size-sm);
   }
   .meta a {
@@ -96,7 +96,7 @@
   }
   .blurb {
     margin: 0;
-    color: var(--mica-text-2);
+    color: var(--mica-on-surface-variant);
     display: -webkit-box;
     -webkit-line-clamp: 3;
     line-clamp: 3;
@@ -107,12 +107,12 @@
     display: inline-flex;
     gap: var(--mica-space-1);
     padding: 0 var(--mica-space-2);
-    border-radius: var(--mica-radius-full);
-    background: var(--mica-muted);
-    color: var(--mica-text-2);
+    border-radius: var(--mica-shape-full);
+    background: var(--mica-surface-container-high);
+    color: var(--mica-on-surface-variant);
   }
   .chip b {
-    color: var(--mica-accent-text);
+    color: var(--mica-on-secondary-container);
   }
   .actions {
     display: flex;

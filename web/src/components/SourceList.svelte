@@ -195,7 +195,7 @@
     list-style: none;
     margin: 0;
     padding: 0;
-    border-block: 1px solid var(--mica-line);
+    border-block: 1px solid var(--mica-outline-variant);
   }
   .source {
     display: flex;
@@ -204,7 +204,7 @@
     padding: var(--mica-space-3) var(--mica-space-4);
   }
   .source + .source {
-    border-top: 1px solid var(--mica-line);
+    border-top: 1px solid var(--mica-outline-variant);
   }
   .off .main {
     opacity: 0.6;
@@ -215,7 +215,7 @@
   }
   .name {
     font-weight: 600;
-    color: var(--mica-text);
+    color: var(--mica-on-surface);
     text-align: start;
   }
   .name {
@@ -228,7 +228,7 @@
   .status,
   .note {
     margin: 0;
-    color: var(--mica-text-3);
+    color: var(--mica-on-surface-variant);
     font-size: var(--mica-font-size-sm);
   }
   .status {
@@ -238,7 +238,7 @@
     gap: var(--mica-space-1);
   }
   .bad {
-    color: var(--mica-danger-text);
+    color: var(--mica-error);
   }
   .end {
     display: flex;

@@ -72,7 +72,7 @@
     padding: 0;
   }
   legend {
-    font: var(--mica-type-label);
+    font: var(--mica-type-label-large);
     margin-bottom: var(--mica-space-1);
   }
   .every {
@@ -91,7 +91,7 @@
   .hint,
   .off {
     margin: 0;
-    color: var(--mica-text-3);
-    font: var(--mica-type-small);
+    color: var(--mica-on-surface-variant);
+    font: var(--mica-type-body-medium);
   }
 </style>

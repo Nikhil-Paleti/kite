@@ -20,6 +20,6 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
-    "mica": "github:Nikhil-Paleti/mica#v0.17.0"
+    "mica": "github:Nikhil-Paleti/mica#v0.23.12"
   }
 }

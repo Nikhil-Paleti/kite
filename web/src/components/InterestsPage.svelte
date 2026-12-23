@@ -228,13 +228,13 @@
     padding-top: var(--mica-space-2);
   }
   .on {
-    color: var(--mica-text-3);
+    color: var(--mica-on-surface-variant);
     font-size: var(--mica-font-size-sm);
   }
   .rank {
     display: inline-block;
     min-width: 1.5em;
-    color: var(--mica-text-3);
+    color: var(--mica-on-surface-variant);
     font-variant-numeric: tabular-nums;
     text-align: right;
   }
@@ -246,14 +246,14 @@
     overflow: hidden;
   }
   .no-why {
-    color: var(--mica-warning-text, var(--mica-text-3));
+    color: var(--mica-warning-text, var(--mica-on-surface-variant));
   }
   /* The row in your hand sits above the others, solid, so they show
      through only where it isn't. */
   .list :global(.interest-row.dragging) {
     position: relative;
-    background: var(--mica-raised);
-    box-shadow: var(--mica-shadow-popover);
+    background: var(--mica-surface-container);
+    box-shadow: var(--mica-elevation-2);
   }
   /* The row follows the pointer; nothing else should move under it. */
   .list :global(.interest-row .mica-drag-handle) {

@@ -119,12 +119,12 @@
     max-width: 16rem;
   }
   .unit {
-    color: var(--mica-text-3);
+    color: var(--mica-on-surface-variant);
     font-size: var(--mica-font-size-sm);
   }
   .about {
     margin: var(--mica-space-1) 0 0;
-    color: var(--mica-text-3);
+    color: var(--mica-on-surface-variant);
     font-size: var(--mica-font-size-sm);
   }
 </style>
