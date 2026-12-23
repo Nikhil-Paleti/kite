@@ -118,6 +118,13 @@ pub fn routes() -> Router<AppState> {
 }
 
 async fn share(State(state): State<AppState>, Json(link): Json<Link>) -> ApiResult<Json<Value>> {
+    Ok(Json(share_link(&state, link).await?))
+}
+
+/// Shares a link into the Shared source, reading its page when the title
+/// or text is missing. Returns the item, whether it was new, the source and
+/// how reading the page went.
+pub async fn share_link(state: &AppState, link: Link) -> ApiResult<Value> {
     let url = link.address().map_err(ApiError::BadRequest)?;
     let title = link
         .title
@@ -148,7 +155,7 @@ async fn share(State(state): State<AppState>, Json(link): Json<Link>) -> ApiResu
             json!({ "ok": false, "message": "the title and text came with it" }),
         )
     } else {
-        match crate::page::read(&state, &url).await {
+        match crate::page::read(state, &url).await {
             Ok(p) => (p, json!({ "ok": true, "message": "read the page" })),
             Err(why) => (Page::default(), json!({ "ok": false, "message": why })),
         }
@@ -164,7 +171,7 @@ async fn share(State(state): State<AppState>, Json(link): Json<Link>) -> ApiResu
     };
     let mut out = state.db.call(move |c| store(c, found, now_ms())).await?;
     out["page"] = read;
-    Ok(Json(out))
+    Ok(out)
 }
 
 #[cfg(test)]

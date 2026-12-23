@@ -211,6 +211,12 @@ pub fn routes() -> Router<AppState> {
 }
 
 async fn feed(State(state): State<AppState>, Query(q): Query<FeedQuery>) -> ApiResult<Json<Value>> {
+    Ok(Json(read(&state, q).await?))
+}
+
+/// A view of the feed as the app shows it: its items and, for Today, the
+/// items still waiting to be analyzed.
+pub async fn read(state: &AppState, q: FeedQuery) -> ApiResult<Value> {
     let today = q.view.as_deref().unwrap_or("today") == "today";
     let limit = q.limit.unwrap_or(50).clamp(1, 200);
     let (found, waiting) = state
@@ -229,7 +235,7 @@ async fn feed(State(state): State<AppState>, Query(q): Query<FeedQuery>) -> ApiR
     if let Some(w) = waiting {
         body["waiting"] = w;
     }
-    Ok(Json(body))
+    Ok(body)
 }
 
 async fn feed_counts(State(state): State<AppState>) -> ApiResult<Json<Value>> {

@@ -197,6 +197,36 @@ pub const TOOLS: &[Tool] = &[
         writes: true,
     },
     Tool {
+        name: "read_feed",
+        title: "Read the feed",
+        description: "Reads the feed as the owner sees it in the app. view: today (default: \
+        the best of the last feed.today_hours, ranked by score and by how the owner ranks \
+        interests, plus the items still waiting to be analyzed in waiting), interest (needs \
+        interest), saved, or all (filter by interest, by source id, or by analyzed true or \
+        false). limit is 50 by default, 200 at most; page back with before (an item id).",
+        schema: read_feed_schema,
+        writes: false,
+    },
+    Tool {
+        name: "feed_counts",
+        title: "Count the feed",
+        description: "Counts what waits for the owner: unread items under each interest \
+        that's on, saved items, and open ideas.",
+        schema: no_args,
+        writes: false,
+    },
+    Tool {
+        name: "share_link",
+        title: "Share a link",
+        description: "Shares a link with kite, as the owner's Add link button does: url, and \
+        optionally title and text. It goes into the Shared source, is analyzed like any \
+        item and shows in Today; it isn't saved. When the title or text is missing, kite \
+        reads the page for them. Answers with the item, whether it was new, and how \
+        reading the page went. Only do this when the owner asks.",
+        schema: share_link_schema,
+        writes: true,
+    },
+    Tool {
         name: "add_source",
         title: "Add a source",
         description: "Adds a place for kite to read: kind (one list_sources names; Shared \
@@ -465,6 +495,34 @@ fn id_text_schema() -> Value {
     })
 }
 
+fn read_feed_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "view": { "type": "string", "enum": crate::feed_api::VIEWS },
+            "interest": { "type": "string", "description": "An interest id." },
+            "source": { "type": "integer", "description": "all only: a source id." },
+            "analyzed": { "type": "boolean", "description": "all only." },
+            "before": { "type": "integer", "description": "Only items with an id below this." },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 200 },
+        },
+        "additionalProperties": false,
+    })
+}
+
+fn share_link_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "url": { "type": "string" },
+            "title": { "type": "string" },
+            "text": { "type": "string" },
+        },
+        "required": ["url"],
+        "additionalProperties": false,
+    })
+}
+
 fn source_fields() -> serde_json::Map<String, Value> {
     let Value::Object(fields) = json!({
         "name": { "type": "string" },
@@ -614,6 +672,9 @@ async fn run(state: &AppState, caller: &Caller, name: &str, args: Value) -> Tool
     match name {
         "next_batch" => next_batch(state, caller, args).await,
         "save_analysis" => save_analysis(state, caller, args).await,
+        "read_feed" => read_feed(state, args).await,
+        "feed_counts" => feed_counts(state).await,
+        "share_link" => share_link(state, args).await,
         "list_sources" => list_sources(state).await,
         "add_source" => add_source(state, args).await,
         "change_source" => change_source(state, args).await,
@@ -864,6 +925,31 @@ async fn save_analysis(state: &AppState, caller: &Caller, args: Value) -> ToolRe
         .call(move |c| crate::analysis::save(c, batch, &analyses, &by, crate::now_ms()))
         .await?;
     Ok(json!({ "saved": saved }))
+}
+
+async fn read_feed(state: &AppState, args: Value) -> ToolResult {
+    let q = crate::feed_api::FeedQuery {
+        view: str_arg(&args, "view")?.map(str::to_owned),
+        interest: str_arg(&args, "interest")?.map(str::to_owned),
+        source: int_arg(&args, "source")?,
+        analyzed: bool_arg(&args, "analyzed")?,
+        before: int_arg(&args, "before")?,
+        limit: int_arg(&args, "limit")?,
+    };
+    Ok(crate::feed_api::read(state, q).await?)
+}
+
+async fn feed_counts(state: &AppState) -> ToolResult {
+    Ok(state.db.call(|c| Ok(crate::feed_api::counts(c)?)).await?)
+}
+
+async fn share_link(state: &AppState, args: Value) -> ToolResult {
+    let link = crate::shared::Link {
+        url: need_str(&args, "url", "share_link")?,
+        title: str_arg(&args, "title")?.map(str::to_owned),
+        text: str_arg(&args, "text")?.map(str::to_owned),
+    };
+    Ok(crate::shared::share_link(state, link).await?)
 }
 
 async fn list_sources(state: &AppState) -> ToolResult {
@@ -1364,6 +1450,69 @@ mod tests {
         assert_eq!(
             got["items"][0]["title"], "From the test feed",
             "its items stay"
+        );
+    }
+
+    #[tokio::test]
+    async fn reads_the_feed_and_shares_a_link() {
+        let app = app_with_items().await;
+        let (_, got) = tool(&app, "list_items", json!({ "interest": "rust" })).await;
+        let id = got["items"][0]["id"].as_i64().unwrap();
+        app.state_db(|c| {
+            c.execute("UPDATE items SET found_at = ?1", [crate::now_ms()])
+                .unwrap();
+        })
+        .await;
+        analyze(&app, id, 9.0).await;
+
+        let (err, got) = tool(&app, "read_feed", json!({})).await;
+        assert!(!err, "{got}");
+        assert_eq!(
+            got["items"][0]["title"], "Rust 2024 ships",
+            "Today ranks by score"
+        );
+        assert_eq!(got["waiting"]["count"], 1, "the CUDA item waits");
+        let (_, got) = tool(
+            &app,
+            "read_feed",
+            json!({ "view": "all", "analyzed": false }),
+        )
+        .await;
+        assert!(got.get("waiting").is_none());
+        let (err, got) = tool(&app, "read_feed", json!({ "view": "interest" })).await;
+        assert!(
+            err && got.as_str().unwrap().contains("needs interest"),
+            "{got}"
+        );
+        let (err, got) = tool(&app, "read_feed", json!({ "view": "week" })).await;
+        assert!(err && got.as_str().unwrap().contains("no view"), "{got}");
+
+        let (err, got) = tool(&app, "feed_counts", json!({})).await;
+        assert!(!err, "{got}");
+        assert_eq!(got["open_ideas"], 0);
+
+        app.request(
+            axum::http::Method::PATCH,
+            "/api/settings",
+            Some(json!({ "share.read_pages": false })),
+        )
+        .await;
+        let (err, got) = tool(
+            &app,
+            "share_link",
+            json!({ "url": "https://blog.example/post", "title": "A post" }),
+        )
+        .await;
+        assert!(!err, "{got}");
+        assert_eq!(
+            (got["new"].clone(), got["item"]["title"].clone()),
+            (json!(true), json!("A post"))
+        );
+        assert_eq!(got["item"]["saved"], false, "shared, not saved");
+        let (err, got) = tool(&app, "share_link", json!({ "url": "ftp://x" })).await;
+        assert!(
+            err && got.as_str().unwrap().contains("http or https"),
+            "{got}"
         );
     }
 

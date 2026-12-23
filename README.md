@@ -187,6 +187,9 @@ read tools.
 | `add_source`, `change_source`, `remove_source`, `read_source` | Sources as the Sources page manages them: add, change, switch off, remove, read now |
 | `add_items` | Adds items to a source of kind `agent`, filed under what that source feeds, up to 100 at a time |
 | `mark_item` | Read, saved, hidden, thumbs up or down |
+| `read_feed` | The feed as the app shows it: Today (with what still waits to be analyzed), an interest, saved, or all with filters |
+| `feed_counts` | Unread per interest, saved, open ideas |
+| `share_link` | Shares a link into the Shared source, as Add link does |
 | `week_items` | An interest's best-scored items from the last `ideas.week_days` days |
 | `save_ideas` | Saves ideas drawn from those items |
 | `list_ideas` | Open or set-aside ideas |
