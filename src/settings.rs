@@ -221,7 +221,7 @@ pub const ALL: &[Setting] = &[
         key: "youtube.api_url",
         kind: Kind::Url,
         default: r#""https://www.googleapis.com/youtube/v3""#,
-        about: "The YouTube Data API kite searches.",
+        about: "The YouTube Data API kite searches. Changing it clears youtube.api_key, unless you set a new key with it.",
     },
     Setting {
         key: "youtube.daily_calls",
@@ -281,7 +281,7 @@ pub const ALL: &[Setting] = &[
         key: "analysis.endpoint_url",
         kind: Kind::Url,
         default: r#""""#,
-        about: "For kite's own analysis: the base address of any OpenAI-compatible API, like https://api.example.com/v1. kite posts to its /chat/completions. Empty: only agents over MCP analyze.",
+        about: "For kite's own analysis: the base address of any OpenAI-compatible API, like https://api.example.com/v1. kite posts to its /chat/completions. Empty: only agents over MCP analyze. Changing it clears analysis.endpoint_key, unless you set a new key with it.",
     },
     Setting {
         key: "analysis.endpoint_key",
@@ -328,6 +328,14 @@ pub const ALL: &[Setting] = &[
         default: "10",
         about: "How many liked and how many disliked titles per interest an analyzer sees, to learn your taste.",
     },
+];
+
+/// Addresses and the keys sent to them. When an address changes, the key
+/// stored for the old one is cleared, unless the same change sets a new
+/// key: otherwise a stored key would go to whatever host is typed next.
+pub const KEYS_FOR: &[(&str, &str)] = &[
+    ("analysis.endpoint_url", "analysis.endpoint_key"),
+    ("youtube.api_url", "youtube.api_key"),
 ];
 
 fn find<'a>(all: &'a [Setting], key: &str) -> Option<&'a Setting> {
@@ -447,9 +455,15 @@ fn list_in(c: &Connection, all: &[Setting]) -> rusqlite::Result<Vec<Value>> {
 }
 
 /// Changes several settings at once, all or nothing. `null` puts one back
-/// to its first-run value.
-fn change_in(c: &mut Connection, all: &[Setting], changes: Map<String, Value>) -> ApiResult<()> {
-    let mut checked = Vec::with_capacity(changes.len());
+/// to its first-run value. Changing an address in `keys_for` clears its
+/// key, unless the same change sets the key too.
+fn change_in(
+    c: &mut Connection,
+    all: &[Setting],
+    keys_for: &[(&'static str, &'static str)],
+    changes: Map<String, Value>,
+) -> ApiResult<()> {
+    let mut checked: Vec<(&'static str, Option<Value>)> = Vec::with_capacity(changes.len());
     for (key, value) in changes {
         let s = find(all, &key)
             .ok_or_else(|| ApiError::BadRequest(format!("kite has no setting {key:?}")))?;
@@ -458,6 +472,20 @@ fn change_in(c: &mut Connection, all: &[Setting], changes: Map<String, Value>) -
             v => Some(check(s, v).map_err(ApiError::BadRequest)?),
         };
         checked.push((s.key, value));
+    }
+    for (url, key) in keys_for {
+        let Some((_, to)) = checked.iter().find(|(k, _)| k == url) else {
+            continue;
+        };
+        if checked.iter().any(|(k, _)| k == key) {
+            continue;
+        }
+        let s = find(all, url).expect("keys_for names settings");
+        let to = to.clone().unwrap_or_else(|| default_of(s));
+        let from = get_in(c, all, url).map_err(anyhow::Error::from)?;
+        if from != to {
+            checked.push((key, None));
+        }
     }
     let tx = c.transaction().map_err(anyhow::Error::from)?;
     let now = now_ms();
@@ -492,7 +520,7 @@ async fn patch(
 ) -> ApiResult<Json<Value>> {
     state
         .db
-        .call(move |c| change_in(c, ALL, body).map_err(anyhow::Error::from))
+        .call(move |c| change_in(c, ALL, KEYS_FOR, body).map_err(anyhow::Error::from))
         .await?;
     list(State(state)).await
 }
@@ -542,6 +570,8 @@ mod tests {
         },
     ];
 
+    const TEST_KEYS: &[(&str, &str)] = &[("a.url", "a.secret")];
+
     fn conn() -> Connection {
         let c = Connection::open_in_memory().unwrap();
         c.execute_batch(include_str!("../migrations/001_settings.sql"))
@@ -550,7 +580,7 @@ mod tests {
     }
 
     fn change(c: &mut Connection, body: Value) -> Result<(), String> {
-        change_in(c, TEST, body.as_object().unwrap().clone()).map_err(|e| e.to_string())
+        change_in(c, TEST, TEST_KEYS, body.as_object().unwrap().clone()).map_err(|e| e.to_string())
     }
 
     #[test]
@@ -623,6 +653,53 @@ mod tests {
         );
         change(&mut c, json!({"a.secret": ""})).unwrap();
         assert_eq!(shown(&c)["set"], false);
+    }
+
+    #[test]
+    fn every_key_guard_names_an_address_and_a_secret() {
+        for (url, key) in KEYS_FOR {
+            assert!(matches!(find(ALL, url).unwrap().kind, Kind::Url), "{url}");
+            assert!(
+                matches!(find(ALL, key).unwrap().kind, Kind::Secret),
+                "{key}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_new_address_clears_the_old_key() {
+        let mut c = conn();
+        let key = |c: &Connection| get_in(c, TEST, "a.secret").unwrap();
+        change(
+            &mut c,
+            json!({"a.url": "https://api.example", "a.secret": "sk-1"}),
+        )
+        .unwrap();
+        assert_eq!(key(&c), json!("sk-1"), "set together, both stay");
+
+        change(&mut c, json!({"a.url": "https://api.example/"})).unwrap();
+        assert_eq!(key(&c), json!("sk-1"), "the same address keeps the key");
+        change(&mut c, json!({"a.int": 20})).unwrap();
+        assert_eq!(key(&c), json!("sk-1"), "other settings keep the key");
+
+        change(&mut c, json!({"a.url": "https://other.example"})).unwrap();
+        assert_eq!(key(&c), json!(""), "a new address clears the key");
+
+        change(
+            &mut c,
+            json!({"a.url": "https://third.example", "a.secret": "sk-3"}),
+        )
+        .unwrap();
+        assert_eq!(key(&c), json!("sk-3"), "a key sent with the address stays");
+
+        change(&mut c, json!({"a.url": null})).unwrap();
+        assert_eq!(key(&c), json!(""), "putting the address back clears it too");
+
+        assert!(
+            change(&mut c, json!({"a.url": "ftp://x", "a.int": 20})).is_err()
+                && key(&c) == json!(""),
+            "a refused change clears nothing"
+        );
     }
 
     #[tokio::test]
