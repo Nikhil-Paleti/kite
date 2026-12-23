@@ -183,7 +183,8 @@ read tools.
 | `get_item` | One item in full |
 | `next_batch` | Takes a batch of items waiting for analysis, with their interests and your thumbs up/down; nobody else gets them until it's saved or runs out |
 | `save_analysis` | Saves a batch's 0-10 scores, summaries and whys, all or none; records who analyzed |
-| `list_sources` | Sources with their schedules, what they feed and how their last pull went |
+| `list_sources` | Sources with their schedules, what they feed and how their last pull went, and the kinds kite reads |
+| `add_source`, `change_source`, `remove_source`, `read_source` | Sources as the Sources page manages them: add, change, switch off, remove, read now |
 | `add_items` | Adds items to a source of kind `agent`, filed under what that source feeds, up to 100 at a time |
 | `mark_item` | Read, saved, hidden, thumbs up or down |
 | `week_items` | An interest's best-scored items from the last `ideas.week_days` days |

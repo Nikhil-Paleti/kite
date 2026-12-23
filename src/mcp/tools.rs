@@ -63,8 +63,8 @@ pub const TOOLS: &[Tool] = &[
         title: "List items",
         description: "Lists items newest first, each with its interests and how it was scored \
         under each. state: unscored (default: filed under an interest and not analyzed there \
-        yet), unread, saved, hidden or all. Filter by interest id, by kind of source (rss, \
-        hf_papers, hn_front, hn_search, youtube_search, agent), or since a time in ms. limit is 50 \
+        yet), unread, saved, hidden or all. Filter by interest id, by kind of source (the \
+        kinds list_sources names, like rss, bluesky or shared), or since a time in ms. limit is 50 \
         by default, 200 at most; page back with before (an item id).",
         schema: list_items_schema,
         writes: false,
@@ -108,7 +108,8 @@ pub const TOOLS: &[Tool] = &[
         interests each feeds (all_interests, or the ones in interests), how often it's read \
         or, for an agent source, how often its agent should deliver, whether it's on, and \
         how the last pull or delivery went. Agent sources (kind agent) take items from \
-        add_items.",
+        add_items. kinds lists every kind kite reads, with what each is and what its config \
+        takes.",
         schema: no_args,
         writes: false,
     },
@@ -193,6 +194,43 @@ pub const TOOLS: &[Tool] = &[
         description: "Removes an interest by id. kite keeps it out of sight rather than \
         deleting it, so what was found for it stays. Only do this when the owner asks.",
         schema: id_text_schema,
+        writes: true,
+    },
+    Tool {
+        name: "add_source",
+        title: "Add a source",
+        description: "Adds a place for kite to read: kind (one list_sources names; Shared \
+        is made by kite itself), name, config (what the kind's config takes, like a feed's \
+        url), the interests it feeds (all_interests, or a list of ids in interests) and \
+        every_minutes (how often to read it; sources.default_minutes if left out). kite \
+        reads it soon. Only do this when the owner asks.",
+        schema: add_source_schema,
+        writes: true,
+    },
+    Tool {
+        name: "change_source",
+        title: "Change a source",
+        description: "Changes a source by id: name, config, all_interests, interests, \
+        every_minutes or enabled (whether kite reads it). Leave out what shouldn't change. \
+        Only do this when the owner asks.",
+        schema: change_source_schema,
+        writes: true,
+    },
+    Tool {
+        name: "remove_source",
+        title: "Remove a source",
+        description: "Removes a source by id. The items it found stay. Only do this when the \
+        owner asks.",
+        schema: get_item_schema,
+        writes: true,
+    },
+    Tool {
+        name: "read_source",
+        title: "Read a source now",
+        description: "Reads a source by id now instead of waiting for its schedule, and \
+        answers with the source, how the read went in last. Agent sources and Shared aren't \
+        read by kite.",
+        schema: get_item_schema,
         writes: true,
     },
     Tool {
@@ -427,6 +465,42 @@ fn id_text_schema() -> Value {
     })
 }
 
+fn source_fields() -> serde_json::Map<String, Value> {
+    let Value::Object(fields) = json!({
+        "name": { "type": "string" },
+        "config": { "type": "object", "description": "What the kind's config takes (list_sources, kinds)." },
+        "all_interests": { "type": "boolean", "description": "Feed every interest that's on." },
+        "interests": { "type": "array", "items": { "type": "string" }, "description": "Interest ids, when not all." },
+        "every_minutes": { "type": "integer", "minimum": 1, "maximum": 10080 },
+    }) else {
+        unreachable!()
+    };
+    fields
+}
+
+fn add_source_schema() -> Value {
+    let mut fields = source_fields();
+    fields.insert("kind".into(), json!({ "type": "string" }));
+    json!({
+        "type": "object",
+        "properties": fields,
+        "required": ["kind"],
+        "additionalProperties": false,
+    })
+}
+
+fn change_source_schema() -> Value {
+    let mut fields = source_fields();
+    fields.insert("id".into(), json!({ "type": "integer" }));
+    fields.insert("enabled".into(), json!({ "type": "boolean" }));
+    json!({
+        "type": "object",
+        "properties": fields,
+        "required": ["id"],
+        "additionalProperties": false,
+    })
+}
+
 fn change_settings_schema() -> Value {
     json!({
         "type": "object",
@@ -541,6 +615,10 @@ async fn run(state: &AppState, caller: &Caller, name: &str, args: Value) -> Tool
         "next_batch" => next_batch(state, caller, args).await,
         "save_analysis" => save_analysis(state, caller, args).await,
         "list_sources" => list_sources(state).await,
+        "add_source" => add_source(state, args).await,
+        "change_source" => change_source(state, args).await,
+        "remove_source" => remove_source(state, args).await,
+        "read_source" => read_source(state, args).await,
         "add_items" => add_items(state, args).await,
         "mark_item" => mark_item(state, args).await,
         "week_items" => week_items(state, args).await,
@@ -791,8 +869,43 @@ async fn save_analysis(state: &AppState, caller: &Caller, args: Value) -> ToolRe
 async fn list_sources(state: &AppState) -> ToolResult {
     Ok(state
         .db
-        .call(|c| Ok(json!({ "sources": crate::sources::list(c)? })))
+        .call(|c| {
+            Ok(json!({
+                "sources": crate::sources::list(c)?,
+                "kinds": crate::sources::kinds(),
+            }))
+        })
         .await?)
+}
+
+fn need_id(args: &Value, tool: &str) -> Result<i64, ToolError> {
+    int_arg(args, "id")?.ok_or_else(|| ToolError(format!("{tool} needs id")))
+}
+
+async fn add_source(state: &AppState, args: Value) -> ToolResult {
+    let new: crate::sources::NewSource =
+        serde_json::from_value(args).map_err(|e| ToolError(format!("add_source: {e}")))?;
+    Ok(crate::sources::add_source(state, new).await?)
+}
+
+async fn change_source(state: &AppState, mut args: Value) -> ToolResult {
+    let id = need_id(&args, "change_source")?;
+    if let Some(o) = args.as_object_mut() {
+        o.remove("id");
+    }
+    let change: crate::sources::SourceChange =
+        serde_json::from_value(args).map_err(|e| ToolError(format!("change_source: {e}")))?;
+    Ok(crate::sources::change_source(state, id, change).await?)
+}
+
+async fn remove_source(state: &AppState, args: Value) -> ToolResult {
+    let id = need_id(&args, "remove_source")?;
+    Ok(crate::sources::remove_source(state, id).await?)
+}
+
+async fn read_source(state: &AppState, args: Value) -> ToolResult {
+    let id = need_id(&args, "read_source")?;
+    Ok(crate::sources::run_source(state, id).await?)
 }
 
 /// One item an agent adds.
@@ -1185,6 +1298,73 @@ mod tests {
         assert_eq!(got["interests"].as_array().unwrap().len(), 3);
         let (_, got) = tool(&app, "list_interests", json!({})).await;
         assert!(got["interests"][0].get("on").is_none(), "{got}");
+    }
+
+    #[tokio::test]
+    async fn manages_sources() {
+        let app = app_with_items().await;
+        let (_, got) = tool(&app, "list_sources", json!({})).await;
+        let kinds: Vec<&str> = got["kinds"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|k| k["kind"].as_str().unwrap())
+            .collect();
+        assert!(
+            kinds.contains(&"rss") && kinds.contains(&"shared"),
+            "{kinds:?}"
+        );
+
+        let new = json!({ "kind": "test", "name": "Test feed", "interests": ["rust"],
+            "config": { "items": [{ "link": "https://t.example/1", "title": "From the test feed" }] } });
+        let (err, got) = tool(&app, "add_source", new).await;
+        assert!(!err, "{got}");
+        assert_eq!(got["all_interests"], false);
+        let id = got["id"].clone();
+        let (err, got) = tool(&app, "read_source", json!({ "id": id })).await;
+        assert!(!err, "{got}");
+        assert_eq!(got["last"]["message"], "1 new, 0 already seen");
+
+        let (err, got) = tool(
+            &app,
+            "change_source",
+            json!({ "id": id, "every_minutes": 120, "enabled": false }),
+        )
+        .await;
+        assert!(!err, "{got}");
+        assert_eq!(
+            (got["every_minutes"].clone(), got["enabled"].clone()),
+            (json!(120), json!(false))
+        );
+        let (err, got) = tool(
+            &app,
+            "change_source",
+            json!({ "id": id, "every_minutes": 0 }),
+        )
+        .await;
+        assert!(err && got.as_str().unwrap().contains("1 to 10080"), "{got}");
+        let (err, got) = tool(&app, "add_source", json!({ "kind": "shared" })).await;
+        assert!(
+            err && got.as_str().unwrap().contains("makes the Shared source"),
+            "{got}"
+        );
+        let (err, got) = tool(&app, "add_source", json!({ "kind": "nope" })).await;
+        assert!(err && got.as_str().unwrap().contains("can't read"), "{got}");
+
+        let (err, got) = tool(&app, "remove_source", json!({ "id": id })).await;
+        assert!(!err, "{got}");
+        let (err, got) = tool(&app, "remove_source", json!({ "id": id })).await;
+        assert!(err && got == "no such source", "{got}");
+        let (_, got) = tool(
+            &app,
+            "list_items",
+            json!({ "state": "all", "kinds": ["test"] }),
+        )
+        .await;
+        assert_eq!(
+            got["items"][0]["title"], "From the test feed",
+            "its items stay"
+        );
     }
 
     #[tokio::test]

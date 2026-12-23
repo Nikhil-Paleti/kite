@@ -624,12 +624,10 @@ pub fn routes() -> Router<AppState> {
         .route("/api/sources/{id}/run", post(run_now))
 }
 
-async fn show(State(state): State<AppState>) -> ApiResult<Json<Value>> {
-    let (sources, youtube_calls) = state
-        .db
-        .call(|c| Ok((list(c)?, crate::youtube::calls_today(c)?)))
-        .await?;
-    let kinds: Vec<Value> = KINDS
+/// The kinds of source kite reads, each with what it is and what its
+/// `config` takes.
+pub fn kinds() -> Vec<Value> {
+    KINDS
         .iter()
         .map(|k| {
             let config: Map<String, Value> = k
@@ -639,7 +637,15 @@ async fn show(State(state): State<AppState>) -> ApiResult<Json<Value>> {
                 .collect();
             json!({ "kind": k.kind, "about": k.about, "config": config })
         })
-        .collect();
+        .collect()
+}
+
+async fn show(State(state): State<AppState>) -> ApiResult<Json<Value>> {
+    let (sources, youtube_calls) = state
+        .db
+        .call(|c| Ok((list(c)?, crate::youtube::calls_today(c)?)))
+        .await?;
+    let kinds = kinds();
     Ok(Json(json!({
         "sources": sources,
         "kinds": kinds,
@@ -647,8 +653,9 @@ async fn show(State(state): State<AppState>) -> ApiResult<Json<Value>> {
     })))
 }
 
+/// A source to add, as `POST /api/sources` and MCP's add_source take it.
 #[derive(Deserialize)]
-struct NewSource {
+pub struct NewSource {
     kind: String,
     name: Option<String>,
     #[serde(default)]
@@ -705,6 +712,11 @@ fn check_every(n: i64) -> ApiResult<i64> {
 }
 
 async fn add(State(state): State<AppState>, Json(body): Json<NewSource>) -> ApiResult<Json<Value>> {
+    Ok(Json(add_source(&state, body).await?))
+}
+
+/// Adds a source, which kite reads soon. Returns it as the list shows it.
+pub async fn add_source(state: &AppState, body: NewSource) -> ApiResult<Value> {
     let k = kind(&body.kind).ok_or_else(|| {
         ApiError::BadRequest(format!(
             "kite can't read {:?} sources; it reads {}",
@@ -747,11 +759,13 @@ async fn add(State(state): State<AppState>, Json(body): Json<NewSource>) -> ApiR
         })
         .await?;
     state.wake.notify_one();
-    Ok(Json(added.unwrap_or_default()))
+    Ok(added.unwrap_or_default())
 }
 
+/// A change to a source, as `PATCH /api/sources/{id}` and MCP's
+/// change_source take it: whatever is left out stays.
 #[derive(Deserialize)]
-struct SourceChange {
+pub struct SourceChange {
     name: Option<String>,
     config: Option<Value>,
     all_interests: Option<bool>,
@@ -765,6 +779,12 @@ async fn change(
     Path(id): Path<i64>,
     Json(body): Json<SourceChange>,
 ) -> ApiResult<Json<Value>> {
+    Ok(Json(change_source(&state, id, body).await?))
+}
+
+/// Changes a source. Turning it back on, or changing how it's read, reads
+/// it soon.
+pub async fn change_source(state: &AppState, id: i64, body: SourceChange) -> ApiResult<Value> {
     let every = body.every_minutes.map(check_every).transpose()?;
     let changed = state
         .db
@@ -816,12 +836,15 @@ async fn change(
         })
         .await?;
     state.wake.notify_one();
-    changed
-        .map(Json)
-        .ok_or_else(|| ApiError::NotFound("no such source".into()))
+    changed.ok_or_else(|| ApiError::NotFound("no such source".into()))
 }
 
 async fn remove(State(state): State<AppState>, Path(id): Path<i64>) -> ApiResult<Json<Value>> {
+    Ok(Json(remove_source(&state, id).await?))
+}
+
+/// Removes a source. The items it found stay.
+pub async fn remove_source(state: &AppState, id: i64) -> ApiResult<Value> {
     let n = state
         .db
         .call(move |c| Ok(c.execute("DELETE FROM sources WHERE id = ?1", [id])?))
@@ -830,12 +853,17 @@ async fn remove(State(state): State<AppState>, Path(id): Path<i64>) -> ApiResult
         return Err(ApiError::NotFound("no such source".into()));
     }
     state.wake.notify_one();
-    Ok(Json(json!({ "deleted": id })))
+    Ok(json!({ "deleted": id }))
 }
 
 /// Reads a source now. A failed read is still a 200; the source's `last`
 /// says why.
 async fn run_now(State(state): State<AppState>, Path(id): Path<i64>) -> ApiResult<Json<Value>> {
+    Ok(Json(run_source(&state, id).await?))
+}
+
+/// Reads a source now and returns it, with how the read went in `last`.
+pub async fn run_source(state: &AppState, id: i64) -> ApiResult<Value> {
     let source = state
         .db
         .call(move |c| Ok(load(c, id)?))
@@ -844,10 +872,10 @@ async fn run_now(State(state): State<AppState>, Path(id): Path<i64>) -> ApiResul
     if !pulled(&source.kind) {
         return Err(ApiError::BadRequest(not_pulled(&source.kind).into()));
     }
-    let _ = run(&state, source).await;
+    let _ = run(state, source).await;
     state.wake.notify_one();
     let row = state.db.call(move |c| Ok(one(c, id)?)).await?;
-    Ok(Json(row.unwrap_or_default()))
+    Ok(row.unwrap_or_default())
 }
 
 #[cfg(test)]
