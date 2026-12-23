@@ -21,6 +21,12 @@ impl From<anyhow::Error> for ToolError {
     }
 }
 
+impl From<crate::error::ApiError> for ToolError {
+    fn from(e: crate::error::ApiError) -> Self {
+        ToolError(e.to_string())
+    }
+}
+
 impl From<rusqlite::Error> for ToolError {
     fn from(e: rusqlite::Error) -> Self {
         ToolError(e.to_string())
@@ -152,6 +158,27 @@ pub const TOOLS: &[Tool] = &[
         description: "Lists ideas newest first. state: open (default), dismissed or all. Check the open ones before saving more, so you don't repeat one.",
         schema: list_ideas_schema,
         writes: false,
+    },
+    Tool {
+        name: "list_settings",
+        title: "List settings",
+        description: "Lists every setting kite has: key, kind (text, url, int, bool, choice or \
+        secret), what it's for (about), its value and first-run value, and min and max or \
+        options where it has them. A secret (an API key) shows only whether it's set, never \
+        its value.",
+        schema: no_args,
+        writes: false,
+    },
+    Tool {
+        name: "change_settings",
+        title: "Change settings",
+        description: "Changes settings, all or none, as the app's Settings page does: changes \
+        is an object of key to new value, and null puts a setting back to its first-run \
+        value. A secret can be set or cleared but is never shown back. Changing an API \
+        address clears the key stored for it, unless the same call sets a new key. Answers \
+        with every setting as list_settings shows them. Only do this when the owner asks.",
+        schema: change_settings_schema,
+        writes: true,
     },
 ];
 
@@ -308,6 +335,20 @@ fn save_ideas_schema() -> Value {
     })
 }
 
+fn change_settings_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "changes": {
+                "type": "object",
+                "description": "Setting key to its new value, or null for its first-run value.",
+            },
+        },
+        "required": ["changes"],
+        "additionalProperties": false,
+    })
+}
+
 fn list_ideas_schema() -> Value {
     json!({
         "type": "object",
@@ -416,6 +457,8 @@ async fn run(state: &AppState, caller: &Caller, name: &str, args: Value) -> Tool
         "list_interests" => list_interests(state).await,
         "list_items" => list_items(state, args).await,
         "get_item" => get_item(state, args).await,
+        "list_settings" => list_settings(state).await,
+        "change_settings" => change_settings(state, args).await,
         _ => Err(ToolError(format!("kite has no tool {name:?}"))),
     }
 }
@@ -438,6 +481,24 @@ pub fn str_arg<'a>(args: &'a Value, key: &str) -> Result<Option<&'a str>, ToolEr
         Value::String(s) => Ok(Some(s.as_str())),
         _ => Err(ToolError(format!("{key} takes text"))),
     }
+}
+
+async fn list_settings(state: &AppState) -> ToolResult {
+    let rows = state.db.call(|c| Ok(crate::settings::rows(c)?)).await?;
+    Ok(json!({ "settings": rows }))
+}
+
+async fn change_settings(state: &AppState, args: Value) -> ToolResult {
+    let Value::Object(changes) = args["changes"].clone() else {
+        return Err(ToolError(
+            "change_settings needs changes: an object of setting key to new value".into(),
+        ));
+    };
+    state
+        .db
+        .call(move |c| crate::settings::change(c, changes).map_err(anyhow::Error::from))
+        .await?;
+    list_settings(state).await
 }
 
 async fn list_interests(state: &AppState) -> ToolResult {
@@ -900,6 +961,71 @@ mod tests {
         let (err, got) = tool(&app, "save_ideas", idea).await;
         assert!(err);
         assert!(got.to_string().contains("ideas.by setting is api"), "{got}");
+    }
+
+    #[tokio::test]
+    async fn lists_and_changes_settings() {
+        let app = TestApp::new().await;
+        let (err, got) = tool(&app, "list_settings", json!({})).await;
+        assert!(!err, "{got}");
+        let rows = got["settings"].as_array().unwrap();
+        assert_eq!(rows.len(), crate::settings::ALL.len());
+
+        let changes = json!({ "changes": {
+            "feed.today_hours": 48,
+            "analysis.endpoint_url": "https://api.example/v1",
+            "analysis.endpoint_key": "sk-secret-123",
+        }});
+        let (err, got) = tool(&app, "change_settings", changes).await;
+        assert!(!err, "{got}");
+        assert!(
+            !got.to_string().contains("sk-secret-123"),
+            "keys never come back"
+        );
+        let row = |got: &serde_json::Value, key: &str| {
+            got["settings"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|r| r["key"] == key)
+                .unwrap()
+                .clone()
+        };
+        assert_eq!(row(&got, "feed.today_hours")["value"], 48);
+        assert_eq!(row(&got, "analysis.endpoint_key")["set"], true);
+
+        let (err, got) = tool(
+            &app,
+            "change_settings",
+            json!({ "changes": { "analysis.endpoint_url": "https://elsewhere.example/v1" } }),
+        )
+        .await;
+        assert!(!err, "{got}");
+        assert_eq!(
+            row(&got, "analysis.endpoint_key")["set"],
+            false,
+            "a new address clears the key"
+        );
+
+        let (err, got) = tool(
+            &app,
+            "change_settings",
+            json!({ "changes": { "feed.today_hours": 0, "feed.min_score": 3 } }),
+        )
+        .await;
+        assert!(err);
+        assert!(got.as_str().unwrap().contains("from 1 to 720"), "{got}");
+        let (_, got) = tool(&app, "list_settings", json!({})).await;
+        assert_eq!(row(&got, "feed.today_hours")["value"], 48, "all or nothing");
+        let (err, _) = tool(
+            &app,
+            "change_settings",
+            json!({ "changes": { "feed.today_hours": null } }),
+        )
+        .await;
+        assert!(!err);
+        let (err, got) = tool(&app, "change_settings", json!({ "changes": [] })).await;
+        assert!(err, "{got}");
     }
 
     #[tokio::test]

@@ -505,12 +505,24 @@ fn change_in(
     Ok(())
 }
 
+/// Every setting as the API and MCP show it: secrets say only whether
+/// they're set.
+pub fn rows(c: &Connection) -> rusqlite::Result<Vec<Value>> {
+    list_in(c, ALL)
+}
+
+/// Changes settings as `PATCH /api/settings` does, all or nothing, with
+/// the key guard.
+pub fn change(c: &mut Connection, changes: Map<String, Value>) -> ApiResult<()> {
+    change_in(c, ALL, KEYS_FOR, changes)
+}
+
 pub fn routes() -> Router<AppState> {
     Router::new().route("/api/settings", routing::get(list).patch(patch))
 }
 
 async fn list(State(state): State<AppState>) -> ApiResult<Json<Value>> {
-    let rows = state.db.call(|c| Ok(list_in(c, ALL)?)).await?;
+    let rows = state.db.call(|c| Ok(rows(c)?)).await?;
     Ok(Json(json!({ "settings": rows })))
 }
 
@@ -520,7 +532,7 @@ async fn patch(
 ) -> ApiResult<Json<Value>> {
     state
         .db
-        .call(move |c| change_in(c, ALL, KEYS_FOR, body).map_err(anyhow::Error::from))
+        .call(move |c| change(c, body).map_err(anyhow::Error::from))
         .await?;
     list(State(state)).await
 }

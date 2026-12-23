@@ -188,6 +188,8 @@ read tools.
 | `week_items` | An interest's best-scored items from the last `ideas.week_days` days |
 | `save_ideas` | Saves ideas drawn from those items |
 | `list_ideas` | Open or set-aside ideas |
+| `list_settings` | Every setting with what it's for; keys show only whether they're set |
+| `change_settings` | Changes settings, all or none; keys can be set but never read back |
 
 Ideas also show at `GET /api/ideas`, and `POST /api/ideas/{id}/dismiss`
 sets one aside. Ideas stay in kite.
