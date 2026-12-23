@@ -173,7 +173,8 @@ kite is an MCP server at `/mcp` (Streamable HTTP, stateless, POST only), so a
 scheduled Claude run or any other agent can read what kite found, analyze it,
 and add items of its own.
 It sits behind the same login as the app; a read-only token can call only the
-read tools.
+read tools. Everything the app can do also works over MCP: a test
+(`src/mcp/coverage.rs`) fails when an API route has no tool.
 
 | Tool | Does |
 |---|---|

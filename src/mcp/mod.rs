@@ -4,6 +4,7 @@
 //! per POST and one JSON answer. Callers come through the login proxy like
 //! any other request; read-only tokens can call only the read tools.
 
+pub mod coverage;
 pub mod tools;
 
 use axum::body::Bytes;
