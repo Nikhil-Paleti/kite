@@ -1,7 +1,7 @@
 <script lang="ts">
   // One item in a feed: its picture, title, where it's from, when, how it
   // scored, and its analysis's summary. The title opens the item's own page.
-  import { MediaThumbnail, RelativeTime } from 'mica';
+  import { Badge, MediaThumbnail, RelativeTime } from 'mica';
   import type { Snippet } from 'svelte';
   import { best, source, summary, thumbnail } from '../lib/format';
   import type { Item } from '../lib/types';
@@ -38,8 +38,8 @@
     {#if item.interests.length}
       <p class="filed">
         {#each item.interests as f (f.id)}
-          <span class="chip" title={f.why ?? undefined}>
-            {f.name}{#if f.score !== null}<b>{f.score}</b>{/if}
+          <span title={f.why ?? undefined}>
+            <Badge size="sm">{f.name}{#if f.score !== null}&nbsp;<b>{f.score}</b>{/if}</Badge>
           </span>
         {/each}
         {#if score === null}<span class="unscored">not analyzed yet</span>{/if}
@@ -50,11 +50,25 @@
 </article>
 
 <style>
+  /* Each item sits on its own tint, 2px apart, with large corners at the
+     ends of the list: mica's list rows, as RowCore draws them. */
   .item {
     display: flex;
     gap: var(--mica-space-4);
     padding: var(--mica-space-4);
-    border-bottom: 1px solid var(--mica-outline-variant);
+    border-radius: var(--mica-shape-extra-small);
+    background: var(--mica-list-item-container);
+  }
+  .item:first-child {
+    border-start-start-radius: var(--mica-shape-large);
+    border-start-end-radius: var(--mica-shape-large);
+  }
+  .item:last-child {
+    border-end-start-radius: var(--mica-shape-large);
+    border-end-end-radius: var(--mica-shape-large);
+  }
+  .item:not(:last-child) {
+    margin-bottom: 2px;
   }
   .pic {
     flex: 0 0 168px;
@@ -102,17 +116,6 @@
     line-clamp: 3;
     -webkit-box-orient: vertical;
     overflow: hidden;
-  }
-  .chip {
-    display: inline-flex;
-    gap: var(--mica-space-1);
-    padding: 0 var(--mica-space-2);
-    border-radius: var(--mica-shape-full);
-    background: var(--mica-surface-container-high);
-    color: var(--mica-on-surface-variant);
-  }
-  .chip b {
-    color: var(--mica-on-secondary-container);
   }
   .actions {
     display: flex;

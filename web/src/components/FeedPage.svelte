@@ -256,8 +256,9 @@
     margin: 0 auto;
     padding: var(--mica-space-4);
   }
+  /* mica's lists sit 16px in from the page's sides. */
   .list {
-    border-top: 1px solid var(--mica-outline-variant);
+    padding: 0 var(--mica-space-4);
   }
   .filters {
     display: flex;

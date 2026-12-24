@@ -292,9 +292,6 @@
   .gap {
     flex: 1;
   }
-  .list {
-    border-top: 1px solid var(--mica-outline-variant);
-  }
   .anywhere p {
     margin: 0 0 var(--mica-space-2);
     color: var(--mica-on-surface-variant);
