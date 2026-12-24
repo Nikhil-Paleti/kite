@@ -274,15 +274,15 @@
     align-items: center;
     gap: var(--mica-space-1);
     margin: 0;
-    color: var(--mica-text-2);
-    font: var(--mica-type-small);
+    color: var(--mica-on-surface-variant);
+    font: var(--mica-type-body-medium);
   }
   .bad {
-    color: var(--mica-danger-text) !important;
+    color: var(--mica-error) !important;
   }
   .error {
     margin: var(--mica-space-2) 0 0;
-    color: var(--mica-danger-text);
+    color: var(--mica-error);
   }
   .buttons {
     display: flex;
@@ -293,12 +293,12 @@
     flex: 1;
   }
   .list {
-    border-top: 1px solid var(--mica-line);
+    border-top: 1px solid var(--mica-outline-variant);
   }
   .anywhere p {
     margin: 0 0 var(--mica-space-2);
-    color: var(--mica-text-2);
-    font: var(--mica-type-small);
+    color: var(--mica-on-surface-variant);
+    font: var(--mica-type-body-medium);
   }
   .anywhere code {
     word-break: break-all;
@@ -306,9 +306,9 @@
   .bookmarklet {
     display: inline-block;
     padding: 0 var(--mica-space-2);
-    border: 1px solid var(--mica-line);
-    border-radius: var(--mica-radius-sm);
-    color: var(--mica-text);
+    border: 1px solid var(--mica-outline-variant);
+    border-radius: var(--mica-shape-extra-small);
+    color: var(--mica-on-surface);
     font-weight: 600;
     text-decoration: none;
     cursor: grab;

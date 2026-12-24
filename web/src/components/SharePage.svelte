@@ -96,7 +96,7 @@
   }
   .error {
     margin: 0;
-    color: var(--mica-danger-text);
+    color: var(--mica-error);
   }
   @media (max-width: 760px) {
     .page {

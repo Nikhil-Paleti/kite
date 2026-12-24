@@ -73,6 +73,6 @@
   }
   .error {
     margin: 0;
-    color: var(--mica-danger-text);
+    color: var(--mica-error);
   }
 </style>

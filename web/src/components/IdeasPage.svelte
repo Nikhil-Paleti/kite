@@ -154,13 +154,13 @@
     flex-wrap: wrap;
     gap: var(--mica-space-1);
     margin: 0;
-    color: var(--mica-text-3);
+    color: var(--mica-on-surface-variant);
     font-size: var(--mica-font-size-sm);
   }
   .body {
     margin: 0;
     white-space: pre-wrap;
-    color: var(--mica-text-2);
+    color: var(--mica-on-surface-variant);
   }
   .items {
     display: flex;

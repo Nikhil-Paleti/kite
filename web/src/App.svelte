@@ -1,7 +1,7 @@
 <script lang="ts">
   // The app window: mica's app frame, with the sidebar of places on it and
-  // the screen beside it as a panel. Phones get a tab bar at the bottom
-  // instead.
+  // the screen beside it as a panel. On phones the frame holds the screen
+  // over a tab bar instead.
   import { Icon, Panel, Sidebar, TabBar, Toaster, type IconName, type Tab } from 'mica';
   import { MediaQuery } from 'svelte/reactivity';
   import BrowsePage from './components/BrowsePage.svelte';
@@ -103,21 +103,8 @@
   {/if}
 {/snippet}
 
-{#if phone.current}
-  <div class="phone">
-    <header class="top">
-      <KiteMark size="sm" />
-      <span class="name">kite</span>
-    </header>
-    <main class="body">{@render screen()}</main>
-    <TabBar tabs={TABS} value={tab} label="kite" onchange={(t) => router.go(TAB_ROUTES[t])}>
-      {#snippet icon(t, selected)}
-        <Icon name={TAB_ICONS[t.value]} size="lg" class={selected ? 'on' : undefined} />
-      {/snippet}
-    </TabBar>
-  </div>
-{:else}
-  <div class="window mica-frame">
+<div class="window mica-frame">
+  {#if !phone.current}
     <Sidebar label="kite">
       {#snippet header()}
         <div class="brand">
@@ -128,17 +115,30 @@
       <Nav {router} {counts} part="places" />
       {#snippet footer()}<Nav {router} {counts} part="settings" />{/snippet}
     </Sidebar>
-    <Panel element="div" role="main" label={screenName} padded={false} class="screen">
-      {@render screen()}
-    </Panel>
-  </div>
-{/if}
+  {/if}
+  <Panel element="div" role="main" label={screenName} padded={false} class="screen">
+    {#if phone.current}
+      <header class="top">
+        <KiteMark size="sm" />
+        <span class="name">kite</span>
+      </header>
+    {/if}
+    {@render screen()}
+  </Panel>
+  {#if phone.current}
+    <TabBar tabs={TABS} value={tab} label="kite" onchange={(t) => router.go(TAB_ROUTES[t])}>
+      {#snippet icon(t, selected)}
+        <Icon name={TAB_ICONS[t.value]} size="lg" class={selected ? 'on' : undefined} />
+      {/snippet}
+    </TabBar>
+  {/if}
+</div>
 
 <Toaster position={phone.current ? 'top' : 'bottom-end'} />
 
 <style>
-  /* The screen takes the room the sidebar leaves; mica's frame sets it in
-     as a panel. */
+  /* The screen takes the room the sidebar (or on a phone, the tab bar)
+     leaves; mica's frame sets it in as a panel. */
   .window :global(.screen) {
     flex: 1;
   }
@@ -153,14 +153,9 @@
     font-weight: 600;
     font-size: var(--mica-font-size-lg);
   }
-  .phone {
-    min-height: 100%;
-    background: var(--mica-panel);
-    padding-top: env(safe-area-inset-top);
-    /* Room for the floating tab bar. */
-    padding-bottom: calc(env(safe-area-inset-bottom) + 88px);
-  }
-  .phone .top {
+  /* On a phone the panel runs under the status bar. */
+  .top {
+    padding-top: max(var(--mica-space-2), env(safe-area-inset-top));
     padding-inline: var(--mica-space-4);
   }
   .signed-out {
@@ -169,10 +164,10 @@
     align-items: center;
     gap: var(--mica-space-2);
     padding: var(--mica-space-12) var(--mica-space-4);
-    color: var(--mica-text-2);
+    color: var(--mica-on-surface-variant);
   }
   .link {
-    color: var(--mica-accent-text);
+    color: var(--mica-on-secondary-container);
     text-decoration: underline;
   }
 </style>

@@ -291,13 +291,13 @@
   .meta,
   .status {
     margin: 0 0 var(--mica-space-1);
-    color: var(--mica-text-3);
+    color: var(--mica-on-surface-variant);
     font-size: var(--mica-font-size-sm);
   }
   .status {
     margin-bottom: var(--mica-space-4);
   }
   .status.bad {
-    color: var(--mica-danger-text);
+    color: var(--mica-error);
   }
 </style>
