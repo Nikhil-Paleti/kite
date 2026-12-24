@@ -141,7 +141,6 @@
 
 <div class="page">
   <PageHeader size="lg"
-    class="flush"
     title="Interests"
     description="Drag them into order. The top one counts most in Today. Analysis reads each one's why to judge what fits."
   >
@@ -224,8 +223,14 @@
     margin: 0 auto;
     padding: var(--mica-space-4);
   }
+  /* mica's lists sit 16px in from the page's sides. */
   .list {
-    padding-top: var(--mica-space-2);
+    padding: var(--mica-space-2) var(--mica-space-4) 0;
+  }
+  @media (max-width: 760px) {
+    .page {
+      padding: var(--mica-space-2) 0;
+    }
   }
   .on {
     color: var(--mica-on-surface-variant);
