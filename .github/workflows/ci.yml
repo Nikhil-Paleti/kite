@@ -1,9 +1,11 @@
 name: CI
 
+# Every pull request runs this, and so does release.yml before it publishes.
+# A merge to main runs nothing.
+
 on:
-  push:
-    branches: [main]
   pull_request:
+  workflow_call:
 
 # Jobs read the code and nothing more, unless one asks for more below.
 permissions:
@@ -16,36 +18,3 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: scripts/check.sh
-
-  # Every merge to main becomes a GitHub release that otto can deploy: the
-  # static x86_64 binary from deploy/build.sh and its sha256, tagged
-  # main-<commit> and named after the commit.
-  release:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: check
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-      - run: deploy/build.sh
-      - name: Publish the release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SUBJECT: ${{ github.event.head_commit.message }}
-        run: |
-          asset=kite-x86_64-linux-musl
-          tag="main-${GITHUB_SHA::7}"
-          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "$tag is already released"
-            exit 0
-          fi
-          mv kite "$asset"
-          chmod 755 "$asset"
-          sha256sum "$asset" > "$asset.sha256"
-          title=$(printf '%s\n' "$SUBJECT" | head -n 1 | cut -c 1-200)
-          gh release create "$tag" "$asset" "$asset.sha256" \
-            --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" \
-            --title "$title" \
-            --notes "Built from $GITHUB_SHA. Deploy it with otto."
