@@ -1,0 +1,69 @@
+name: Release
+
+# Checks and builds main once and publishes it as a GitHub release for otto:
+# the static x86_64 binary from deploy/build.sh and its sha256, tagged
+# main-<commit> and named after the commit.
+#
+# It runs only when it's started: from otto's page, or with Run workflow on
+# GitHub's Actions tab.
+
+on:
+  workflow_dispatch:
+
+# Jobs read the code and nothing more, unless one asks for more below.
+permissions:
+  contents: read
+
+# One at a time, so a second press waits and then finds the first one's
+# release.
+concurrency:
+  group: release
+
+jobs:
+  # A commit that's released already isn't checked or built again.
+  look:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      released: ${{ steps.look.outputs.released }}
+    steps:
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="main-${GITHUB_SHA::7}"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "$tag is already released"
+            echo "released=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  ci:
+    needs: look
+    if: needs.look.outputs.released != 'true'
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    needs: ci
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - run: deploy/build.sh
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          asset=kite-x86_64-linux-musl
+          tag="main-${GITHUB_SHA::7}"
+          mv kite "$asset"
+          chmod 755 "$asset"
+          sha256sum "$asset" > "$asset.sha256"
+          # Named after the commit: the first line of its message.
+          title=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA" \
+            --jq '.commit.message | split("\n")[0][:200]')
+          gh release create "$tag" "$asset" "$asset.sha256" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "$title" \
+            --notes "Built from $GITHUB_SHA. Deploy it with otto."
