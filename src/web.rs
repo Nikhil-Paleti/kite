@@ -22,10 +22,8 @@ struct Dist;
 
 /// Only kite's own files run, and the page talks only to kite. Pictures may
 /// come from any https site, because items' thumbnails live on theirs; with
-/// no referrer sent, those sites don't learn what you read. Scripts allow
-/// confetti's holiday themes (trailing slash so lazy chunks can load).
-pub const CSP: &str = "default-src 'self'; \
-     script-src 'self' https://nikhil-paleti.github.io/confetti/; style-src 'self'; \
+/// no referrer sent, those sites don't learn what you read.
+pub const CSP: &str = "default-src 'self'; script-src 'self'; style-src 'self'; \
      img-src 'self' https:; font-src 'self'; connect-src 'self'; manifest-src 'self'; \
      object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 
